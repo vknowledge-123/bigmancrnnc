@@ -69,6 +69,11 @@ def gap_setup(bear):
         if bear:o,h,l,c=-o,-l,-h,-c
         d.spot[i]=Bar(timestamp=OPEN+i*MINUTE,open=25000+o,high=25000+h,low=25000+l,close=25000+c)
         d.options[i].low=[110,128,142,115][i]
+    if bear:
+        # PE uses a red close below the green low and the highest spot
+        # minute up to confirmation, irrespective of retracement.
+        d.spot[0]=Bar(timestamp=OPEN,open=25015,high=25017,low=25001,close=25002)
+        d.spot[1]=Bar(timestamp=OPEN+MINUTE,open=25002,high=25012,low=25001,close=25010)
     for bar in d.daily:
         bar.open=25100 if bear else 24900
         bar.low,bar.high=(25040,25150) if bear else (24850,24960)
@@ -80,7 +85,7 @@ def gap_setup(bear):
 def test_gap_sizing_uses_confirmation_minute_not_cheapest_option_or_future(bear):
     d,s=gap_setup(bear)
     trade,=run(d,s)['sessions'][0]['trades']
-    assert trade['swing_source']=='gap_retracement'
+    assert trade['swing_source']==('session_high' if bear else 'gap_retracement')
     assert trade['entry_time'].endswith('09:18:01+05:30')
     assert trade['swing_time']==d.spot[2].timestamp.isoformat()
     assert trade['swing_level']==(25018 if bear else 24982)
@@ -119,10 +124,11 @@ def test_second_gap_retest_sizing_and_limits(bear):
     trade,=run(d,s)['sessions'][0]['trades']
     assert trade['entry_time'].endswith('09:17:01+05:30')
     assert trade['swing_time']==d.spot[1].timestamp.isoformat()
-    assert trade['swing_source']=='gap_second_retracement'
+    assert trade['swing_source']==('session_high' if bear else 'gap_second_retracement')
     assert trade['sizing_stop']==140 and trade['risk_per_lot']==100
     assert trade['initial_stop']==trade['sizing_stop']==140
-    assert trade['nifty_confirmation']['retest_candle']==trade['nifty_confirmation']['confirmation_candle']
+    if bear:assert not trade['nifty_confirmation']['retracement_required']
+    else:assert trade['nifty_confirmation']['retest_candle']==trade['nifty_confirmation']['confirmation_candle']
     d.options[1].lot_size=d.options[2].lot_size=65
     d.options[1].low=90
     assert 'above the per-trade budget' in run(d,s)['sessions'][0]['reason']
@@ -133,10 +139,13 @@ def test_second_gap_retest_sizing_and_limits(bear):
 @pytest.mark.parametrize('bear',[False,True])
 def test_second_gap_without_retest_has_no_sizing_exception(bear):
     d,s=second_gap_setup(bear)
-    if bear:d.spot[1].high=25009
+    if bear:d.spot[1].high=25010
     else:d.spot[1].low=24991
     result=run(d,s)['sessions'][0]
-    assert result['status']=='skipped' and 'No confirmed Nifty swing' in result['reason']
+    if bear:
+        assert result['trades'][0]['swing_time']==OPEN.isoformat()
+    else:
+        assert result['status']=='skipped' and 'No confirmed Nifty swing' in result['reason']
 
 
 @pytest.mark.parametrize('pattern',[setup,gap_setup,second_gap_setup])

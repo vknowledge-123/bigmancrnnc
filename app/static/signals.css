@@ -26,9 +26,18 @@
 #sg-source,#sg-stamp,.sg-foot{font-size:13px;color:var(--muted)}
 #sg-info{min-height:46px;font-size:13px;gap:6px 17px;flex-wrap:wrap;padding:9px 0;color:#506477}
 #sg-info strong{color:var(--ink)}
-#sg-stage{position:relative;height:clamp(355px,calc(100vh - 485px),680px);touch-action:pan-y;outline-offset:3px}
-#sg-picker[hidden]+.sg-card #sg-stage{height:clamp(340px,48vh,650px)}
-#sg-chart{display:block;width:100%;height:100%;cursor:crosshair;user-select:none;overflow:hidden}
+#sg-stage{position:relative;isolation:isolate;height:clamp(430px,56vh,750px);outline-offset:3px;min-width:0}
+.sg-card.expanded #sg-stage{flex:1 1 0;min-height:340px}
+#sg-plot{position:absolute;inset:0}
+#sg-chart{position:absolute;left:0;top:0;pointer-events:none;user-select:none;overflow:hidden;z-index:2}
+#sg-chart [data-index]{pointer-events:all}
+#sg-tip,#sg-empty{z-index:3}
+.sg-toolbar .sg-actions{flex-wrap:wrap;gap:6px}
+.sg-actions .sg-switch button{border:0;background:transparent;min-width:0;height:30px}
+.sg-actions .sg-switch button[aria-pressed=true]{background:#fff;color:#076962}
+#sg-frame .sg-actions button{padding:5px 10px;font-size:13px}
+#sg-frame .sg-switch{padding:3px}
+#sg-empty{background:white}
 #sg-chart text{font:12px "Segoe UI",sans-serif;fill:#617388}
 #sg-chart .sg-chip{font-weight:600;fill:white}
 #sg-chart .sg-setup{font-weight:600;fill:#24394f}

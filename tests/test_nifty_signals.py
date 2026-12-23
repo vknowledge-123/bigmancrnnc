@@ -85,7 +85,7 @@ def test_saved_range_auth_markers_and_delayed_entry(client):
     c,app=client
     store=app.state.store
     data=app.state.stock_data
-    data.chunk(f'v1:NIFTY:minute:{DAY}:{DAY}',lambda:[candle(i) for i in range(6)])
+    data.chunk(f'v1:NIFTY:minute:{DAY}:{DAY}',lambda:[candle(i) if i!=4 else candle(i,25002,25003,24993,24994) for i in range(6)])
     audit=signal(1,'bearish',daily_bias=dict(bias='mixed',reason='green_lower_low'))
     retry=signal(5,'bearish')
     retry['entry_setup']='nifty_stop_reentry'

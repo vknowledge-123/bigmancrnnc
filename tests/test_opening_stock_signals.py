@@ -35,9 +35,9 @@ def signal(rows,bear=False,asof=None,scan_start=None,enabled=True):
 
 @pytest.mark.parametrize('bear',[False,True])
 def test_gap_first_opposite_then_direction_candle_exception(bear):
-    rows=bars([(125,130,115,120),(120,121,119,120.5)],bear)
+    rows=bars([(125,130,115,120),(120,132,119,131) if bear else (120,121,119,120.5)],bear)
     at,a=signal(rows,bear)
-    assert at==OPEN+timedelta(minutes=2) and a['special_rule']=='gap_first_candle_colour_reversal'
+    assert at==OPEN+timedelta(minutes=2) and a['special_rule']==('gap_down_green_low_break' if bear else 'gap_first_candle_colour_reversal')
     assert a['bias']==('bearish' if bear else 'bullish') and not a['retracement_required']
     assert a['entry_not_before']==(at+timedelta(seconds=1)).isoformat()
     assert signal(rows,bear,asof=at-timedelta(seconds=1))[0] is None
@@ -48,6 +48,13 @@ def test_gap_first_opposite_then_direction_candle_exception(bear):
 def test_gap_range_retracement_then_colour_confirmation(bear):
     rows=bars([(120,130,115,125),(125,126,121,122),(122,124,122,123)],bear)
     at,a=signal(rows,bear)
+    if bear:
+        assert at is None  # Colour alone is no longer sufficient.
+        rows[-1].low=rows[-1].close=73
+        at,a=signal(rows,bear)
+        assert at==OPEN+timedelta(minutes=3) and a['confirmation_level']==74
+        assert not a['retracement_required']
+        return
     assert at==OPEN+timedelta(minutes=3) and a['special_rule']=='gap_first_candle_retracement'
     assert (a['retracement_zone_low'],a['retracement_zone_high'])==((77.5,79) if bear else (121,122.5))
     assert a['retest_known_at']==(OPEN+timedelta(minutes=2)).isoformat()
@@ -123,7 +130,7 @@ def test_special_entry_ignores_future_candles_and_requires_contiguous_history():
 @pytest.mark.parametrize('mode',['paper','live'])
 def test_special_stock_replay_and_executor_enter_same_leader(tmp_path,bear,mode):
     c,u,s=fixture(bear);s.nifty=stock_defaults('nifty50').nifty;s.nifty.exit_time='09:40'
-    c['nifty']=bars([(125,130,115,120),(120,121,119,120.5)],bear)
+    c['nifty']=bars([(125,130,115,120),(120,132,119,131) if bear else (120,121,119,120.5)],bear)
     c['nifty_daily']=daily(bear);c['previous_nifty']=c['nifty_daily'][-1]
     # Enough subsequent Nifty history for the next-setup scan after square-off.
     last=c['nifty'][-1]
@@ -137,7 +144,7 @@ def test_special_stock_replay_and_executor_enter_same_leader(tmp_path,bear,mode)
     ex.step(r);assert r['current'] is None
     clock[0]+=timedelta(seconds=1);ex.step(r)
     assert r['current']['symbol']==trade['symbol'] and r['current']['side']==trade['side']
-    assert r['current']['nifty_confirmation']['special_rule']=='gap_first_candle_colour_reversal'
+    assert r['current']['nifty_confirmation']['special_rule']==('gap_down_green_low_break' if bear else 'gap_first_candle_colour_reversal')
     assert len(b.sent)==(1 if mode=='live' else 0)
 
 

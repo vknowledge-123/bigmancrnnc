@@ -2,13 +2,10 @@
 
 // The data source supplies ISO timestamps in IST. Chart coordinates are UTC
 // seconds and only the two axis formatters convert them for display.
-function createGasChart(field, eventNames, bitcoin=false) {
-  const host=field('chart'), frame=field('frame'), grip=field('grip');
-  const seconds=t=>Date.parse(t)/1000;
-  const clock=t=>new Date((t+19800)*1000).toISOString().slice(11,16);
-  const dayLabel=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'Asia/Kolkata'});
-  const day=t=>dayLabel.format(t*1000);
-  const stamp=t=>day(t)+' '+clock(t);
+function createGasChart(field, eventNames, bitcoin, gapPanel) {
+  const host=field('chart');
+  const {seconds,clock,stamp}=marketPlot;
+  const expand=marketPlot.frameControls(field,host);
   const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
   const up='#008d80', down='#d44a5c';
   let chart, series, pivots, scale, timeline, model, key, bars=[], events=[], lines=[];
@@ -17,6 +14,7 @@ function createGasChart(field, eventNames, bitcoin=false) {
   function inspect(t) {
     const bar=bars.find(b=>b.time===t) || bars.at(-1);
     if(!bar) return;
+    gapPanel.inspect(t?new Date(t*1000).toISOString():null);
     const pivot=model.levels.filter(p=>seconds(p.time)===bar.time)
       .map(p=>' · Swing '+p.kind+' '+money(p.price)+(p.swept_at?' · Already swept':'')).join('');
     field('ohlc').textContent=`${stamp(bar.time)} IST   O ${money(bar.open)}   H ${money(bar.high)}   L ${money(bar.low)}   C ${money(bar.close)}${pivot}`;
@@ -54,7 +52,7 @@ function createGasChart(field, eventNames, bitcoin=false) {
 
   // Render annotations in the chart pane so their anchors follow either axis.
   function annotations(target) {
-    if(!events.length && !primary) return;
+    if(!events.length && !primary && !maMarks.length) return;
     target.useMediaCoordinateSpace(({context:ctx, mediaSize:{width,height}})=>{
       ctx.save();
       const x=i=>timeline.logicalToCoordinate(i);
@@ -71,12 +69,30 @@ function createGasChart(field, eventNames, bitcoin=false) {
           ctx.setLineDash([]);
         }
       }
-      // Reserve the lower left corner for the TradingView attribution.
+      // Reserve the attribution and stop labels before placing signal captions.
       const occupied=[{cx:24,cy:height-17,w:48}];
+      for(const e of events.filter(e=>e.stop!=null)) {
+        const hit=events.find(h=>h.event===(e.event==='signal'?'stop':'second_stop'));
+        const start=x(e.index),end=x(hit?.index??bars.length-1),level=y(e.stop);
+        if(start==null || end==null || level==null || end<0 || start>width || level<0 || level>height) continue;
+        ctx.strokeStyle=ctx.fillStyle=down;
+        ctx.setLineDash([5,3]);
+        ctx.beginPath();ctx.moveTo(start,level);ctx.lineTo(end,level);ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font='600 12px system-ui';
+        const label=(e.event==='signal'?'SL 1 · ':'SL 2 · ')+money(e.stop);
+        ctx.textAlign='left';
+        const w=ctx.measureText(label).width;
+        const left=clamp(start+9,4,width-w-4),baseline=Math.max(13,level-5);
+        ctx.textBaseline='alphabetic';
+        ctx.fillText(label,left,baseline);
+        occupied.push({cx:left+w/2,cy:baseline-5,w});
+      }
       ctx.font='600 12px system-ui, sans-serif';
       ctx.textBaseline='middle';
       ctx.textAlign='center';
       for(const e of primary?[primary,...events]:events) {
+        if(e.arrow)continue;
         const px=x(e.index), py=y(e.price);
         if(px===null || py===null || px<0 || px>width || py<0 || py>height) continue;
         const w=Math.ceil(ctx.measureText(e.label).width)+18;
@@ -97,43 +113,55 @@ function createGasChart(field, eventNames, bitcoin=false) {
         ctx.beginPath();ctx.roundRect(cx-w/2,cy-10,w,20,5);ctx.fill();
         ctx.fillStyle='white';ctx.fillText(e.label,cx,cy);
       }
+      const anchors=[];
+      for(const m of maMarks){
+        const px=x(m.index),sign=m.direction;
+        if(px==null||px<0||px>width)continue;
+        const stacked=m.cross&&maMarks.some(e=>!e.cross&&e.index===m.index&&e.direction===sign);
+        const py=y(sign>0?bars[m.index].low:bars[m.index].high)+sign*(stacked?17:5);
+        if(py<0||py>height)continue;
+        anchors.push({...m,px,py,previous:m.index<split});
+        occupied.push({cx:px,cy:py+sign*5,w:10});
+      }
+      for(const m of marketPlot.groupedMarks(anchors,width)){
+        const {px,py,direction:sign}=m;
+        const w=Math.ceil(ctx.measureText(m.label).width)+16;
+        const box=marketPlot.entryBox(occupied,px,py,sign,w,width,1,height-1);
+        if(box){
+          const {cx,cy}=box;
+          ctx.strokeStyle=m.color;ctx.setLineDash([2,2]);ctx.globalAlpha=.55;
+          for(const point of m.points){
+            ctx.beginPath();ctx.moveTo(point.px,point.py+6*sign);ctx.lineTo(cx,cy);ctx.stroke();
+          }
+          ctx.setLineDash([]);ctx.globalAlpha=1;
+          ctx.fillStyle=m.color;ctx.beginPath();ctx.roundRect(cx-w/2,cy-10,w,20,4);ctx.fill();
+          ctx.fillStyle='white';ctx.fillText(m.label,cx,cy);
+        }
+      }
+      for(const {px,py,direction:sign,color} of anchors){
+        ctx.fillStyle=color;ctx.strokeStyle='#fff';ctx.beginPath();
+        ctx.moveTo(px,py);ctx.lineTo(px-5,py+9*sign);ctx.lineTo(px+5,py+9*sign);ctx.closePath();ctx.fill();ctx.stroke();
+      }
       ctx.restore();
     });
   }
 
+  let maMarks=[];
+  function histogram(){
+    if(!timeline || !bars.length)return;
+    gapPanel.draw(t=>timeline.timeToCoordinate(seconds(t)),timeline.width(),timeline.options().barSpacing);
+  }
   function init() {
-    const L=window.LightweightCharts;
-    if(!L) throw Error('Chart library unavailable. Refresh the page to reload local files.');
     host.replaceChildren();
-    chart=L.createChart(host,{
-      autoSize:true,
-      layout:{textColor:'#52667c',fontFamily:'system-ui, sans-serif',attributionLogo:true},
-      grid:{vertLines:{color:'#f0f3f7'},horzLines:{color:'#e9eef4'}},
-      localization:{timeFormatter:stamp},
-      crosshair:{mode:L.CrosshairMode.Normal,
-        vertLine:{color:'#718399',labelBackgroundColor:'#233b52'},
-        horzLine:{color:'#718399',labelBackgroundColor:'#233b52'}},
-      rightPriceScale:{visible:true,borderColor:'#dae2ec',minimumWidth:66,
-        scaleMargins:{top:.18,bottom:.18}},
-      timeScale:{timeVisible:true,secondsVisible:false,borderColor:'#dae2ec',
-        tickMarkFormatter:t=>clock(t)===(bitcoin?'05:30':'09:00')?day(t):clock(t),minBarSpacing:.25,lockVisibleTimeRangeOnResize:true,
-        shiftVisibleRangeOnNewBar:true},
-      handleScale:{axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true},
-        mouseWheel:true,pinch:true},
-      handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true}
-    });
-    series=chart.addSeries(L.CandlestickSeries,{
-      upColor:up,downColor:down,wickUpColor:up,wickDownColor:down,borderVisible:false,
-      priceFormat:{type:'price',precision:2,minMove:.01},priceLineWidth:1
-    });
-    timeline=chart.timeScale();
-    scale=series.priceScale();
+    ({chart,series,timeline,scale}=marketPlot.create(host,bitcoin?'05:30':'09:00'));
+    timeline.subscribeVisibleLogicalRangeChange(histogram);
+    timeline.subscribeSizeChange(histogram);
     const background={draw:referenceLayer};
     const backdrop={renderer:()=>background,zOrder:()=>'bottom'};
     const renderer={draw:annotations};
     const view={renderer:()=>renderer,zOrder:()=>'top'};
     series.attachPrimitive({paneViews:()=>[backdrop,view]});
-    pivots=L.createSeriesMarkers(series,[]);
+    pivots=LightweightCharts.createSeriesMarkers(series,[]);
     chart.subscribeCrosshairMove(param=>inspect(param.time));
   }
 
@@ -142,7 +170,7 @@ function createGasChart(field, eventNames, bitcoin=false) {
     selected=null;
     markSelection();
     scale.setAutoScale(true);
-    timeline.setVisibleLogicalRange({from:-1,to:Math.max(bars.length+1,13)});
+    marketPlot.fitSessions(timeline,bars.length);
     chart.clearCrosshairPosition();
     inspect();
   }
@@ -181,7 +209,7 @@ function createGasChart(field, eventNames, bitcoin=false) {
   function update(s, mode) {
     const prior=mode==='prior', both=mode==='both';
     const hours=s.window_hours || 5;
-    const history=prior?s.prior_candles.slice(-12*hours):both?s.prior_candles:[];
+    const history=prior||both?s.prior_candles:[];
     const source=prior?history:history.concat(s.candles);
     const id=prior?s.previous.date:both && s.candles.length?s.previous.date+' → '+s.date:
       both?s.previous.date:s.date;
@@ -189,8 +217,8 @@ function createGasChart(field, eventNames, bitcoin=false) {
     const changes=key!==nextKey;
     for(const name of ['current','prior','both']) field(name).setAttribute('aria-pressed',mode===name);
     field('instrument').textContent=`${bitcoin?'BTC/USDT':'NATURALGAS'} · 5m · ${id}`;
-    field('prior').textContent='Previous '+hours+' hours';
-    if(bitcoin) field('caption').textContent='Shaded area · Previous '+hours+' hours. Gray markers were already swept. Select an event to focus its candle. Event times show the close, and the time axis shows the start in IST.';
+    field('prior').textContent='Previous session';
+    if(bitcoin) field('caption').textContent='Shaded area · Previous '+hours+' hours. Gray markers were already swept. Select an event to focus its candle. Times on the axis mark candle starts in IST. Drag the plot in any direction or stretch either axis.';
     field('reference').hidden=!history.length;
     field('compare').hidden=true;
     field('jumps').replaceChildren();
@@ -209,9 +237,17 @@ function createGasChart(field, eventNames, bitcoin=false) {
     split=history.length;
     windowStart=Math.max(0,split-12*hours);
     bars=source.map(b=>({time:seconds(b.timestamp),open:b.open,high:b.high,low:b.low,close:b.close}));
-    const colors={sweep:'#996111',virtual:'#5267ac',virtual_stop:down,signal:s.bias==='long'?up:down};
+    const colors={sweep:'#996111',virtual:'#5267ac',virtual_stop:down,stop:down,second_stop:down,second_signal:s.bias==='long'?up:down,signal:s.bias==='long'?up:down};
     events=prior?[]:s.events.map(e=>({...e,index:bars.findIndex(b=>b.time===seconds(e.time)),
       label:eventNames(s)[e.event],color:colors[e.event]})).filter(e=>e.index>=0);
+    const marks=gapPanel.marks().map(m=>({...m,index:bars.findIndex(b=>b.time===seconds(m.time))})).filter(m=>m.index>=0);
+    maMarks=marks.filter(m=>m.cross||m.setup);
+    for(const m of marks.filter(m=>!m.cross&&!m.setup))events.push({...m,known_at:m.known_at||m.time,label:'Model '+m.label});
+    for(const e of events.filter(e=>e.event==='signal'||e.event==='second_signal')){
+      maMarks.push({...e,direction:s.bias==='long'?1:-1});
+      e.arrow=true;
+    }
+    requestAnimationFrame(histogram);
     for(const line of lines) series.removePriceLine(line);
     lines=[];
     pivots.setMarkers([]);
@@ -286,14 +322,10 @@ function createGasChart(field, eventNames, bitcoin=false) {
     }
   }
 
-  function expand(on) {
-    frame.classList.toggle('expanded',on);
-    field('expand').setAttribute('aria-pressed',on);
-    field('expand').textContent=on?'× Exit':'⛶ Expand';
-  }
-
   function clear() {
+    gapPanel.clear();maMarks=[];
     expand(false);
+    host.onpointermove=host.onpointerdown=host.onpointerup=host.onpointercancel=null;
     chart?.remove();
     chart=timeline=scale=series=pivots=key=model=selected=null;
     bars=[];events=[];lines=[];
@@ -305,10 +337,6 @@ function createGasChart(field, eventNames, bitcoin=false) {
   field('minus').onclick=()=>zoom(1/.72);
   field('auto').onclick=()=>scale?.setAutoScale(true);
   field('fit').onclick=fit;
-  field('expand').onclick=()=>expand(!frame.classList.contains('expanded'));
-  document.addEventListener('keydown',e=>{
-    if(e.key==='Escape' && frame.classList.contains('expanded')) expand(false);
-  });
   host.onkeydown=e=>{
     if(e.ctrlKey || e.metaKey || e.altKey) return;
     if(e.key==='+' || e.key==='=') zoom(.72);
@@ -318,26 +346,5 @@ function createGasChart(field, eventNames, bitcoin=false) {
     e.preventDefault();
   };
 
-  let drag;
-  function changeHeight(height) {
-    const h=clamp(height,260,1400);
-    host.style.height=h+'px';
-    grip.setAttribute('aria-valuenow',Math.round(h));
-  }
-  grip.onpointerdown=e=>{
-    if(e.button!==0) return;
-    grip.setPointerCapture(e.pointerId);
-    drag={height:host.clientHeight,start:e.clientY};
-  };
-  grip.onpointermove=e=>{
-    if(drag && grip.hasPointerCapture(e.pointerId)) changeHeight(drag.height+e.clientY-drag.start);
-  };
-  grip.onlostpointercapture=()=>{drag=null;};
-  grip.ondblclick=()=>host.style.removeProperty('height');
-  grip.onkeydown=e=>{
-    if(e.key!=='ArrowDown' && e.key!=='ArrowUp') return;
-    e.preventDefault();
-    changeHeight(host.clientHeight+(e.key==='ArrowDown'?35:-35));
-  };
   return {update,focus,fit,expand,clear};
 }

@@ -11,11 +11,12 @@ ENTRY_SETUPS = {
     'gap_anchor_bullish': 'Gap-up + initial move / anchor retest / breakout',
     'gap_anchor_bearish': 'Gap-down + initial move / anchor retest / breakdown',
     'gap_retracement_bullish': 'Strict gap-up + 50-60% retracement / colour reversal',
-    'gap_retracement_bearish': 'Strict gap-down + 50-60% retracement / colour reversal',
+    'gap_retracement_bearish': 'Red day, strict gap-down, red close below latest green low',
     'gap_second_bullish': 'Strict gap-up: first red, second green',
-    'gap_second_bearish': 'Strict gap-down: first green, second red',
+    'gap_second_bearish': 'Red day, strict gap-down, second red closes below first green low',
     'early_high_rejection': 'Previous red day: open below previous high, then reject it by 09:25 (short)',
     'early_low_rejection': 'Early long by 09:20 after a green day and a net rise in the final two hours',
+    'early_low_breakdown': 'Red day, open above PDL, break by 09:25, then close below latest green low (short)',
 }
 SPECIAL_ENTRY_SETUPS = set(list(ENTRY_SETUPS)[4:])
 

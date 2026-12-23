@@ -10,7 +10,8 @@ from fastapi import Depends, HTTPException
 
 from .dhan import BrokerError, MarketRateLimit, bars
 from .gas_signals import STEP, analyse, session_hours
-from .models import Model, now_ist
+from .models import Bar, Model, now_ist
+from .sweep_signals import validate_bars
 
 MASTER = "https://images.dhan.co/api-data/api-scrip-master-detailed.csv"
 
@@ -105,29 +106,49 @@ class GasAnalysis:
         # dates periodically so holidays don't force a full download every bar.
         today = now.date()
         first = start - timedelta(days=10)
-        key = (contract["expiry"], contract["security_id"])
+        key = (contract["symbol"],contract["expiry"], contract["security_id"])
         if self.history.get("key") != key:
-            self.history = dict(key=key, days={}, empty_until={})
+            self.history = dict(key=key, days={}, empty_until={}, partial=set())
         cache = self.history["days"]
         empty_until = self.history["empty_until"]
         clock = time.monotonic()
         missing = []
+        prefix = ':'.join(map(str,key))+':5m:'
         for i in range((end-first).days+1):
             day = first + timedelta(days=i)
+            if day < today and day not in cache and empty_until.get(day,0)<=clock:
+                raw=self.store.get('gas_futures_5m',prefix+str(day))
+                if raw:
+                    try:
+                        saved=[Bar.model_validate(r) for r in raw]
+                        validate_bars(saved,*session_hours(day))
+                        cache[day]=saved
+                    except (ValueError,TypeError):
+                        pass
             if day == today or (day not in cache and empty_until.get(day,0) <= clock):
                 missing.append(day)
         if missing:
-            fresh = fetch(self.broker(), contract, min(missing), max(missing), now)
+            fresh = {}
+            # Coalesce adjacent gaps without downloading cached sessions between them.
+            left = missing[0]
+            for i, day in enumerate(missing):
+                if i+1==len(missing) or missing[i+1]!=day+timedelta(days=1):
+                    fresh.update(fetch(self.broker(),contract,left,day,now))
+                    if i+1<len(missing):left=missing[i+1]
             for day in missing:
                 if day >= today:
                     continue
                 rows = fresh.get(day, [])
                 opening, closing = session_hours(day)
+                self.history["partial"].discard(day)
                 if (len(rows) == (closing-opening)//STEP and
                         all(b.timestamp == opening+i*STEP for i,b in enumerate(rows))):
                     cache[day] = rows
+                    self.store.put("gas_futures_5m",prefix+str(day),[b.model_dump(mode="json") for b in rows])
                 elif not rows:
                     empty_until[day] = clock + 900
+                else:
+                    self.history["partial"].add(day)
         else:
             fresh = {}
         return {d:rows for d,rows in {**fresh, **cache}.items() if first <= d <= end and rows}
@@ -170,12 +191,13 @@ class GasAnalysis:
             if not any(row["candles"] for row in reports):
                 raise ValueError("No candles for this date range on the current Natural Gas contract")
             return dict(contract=contract, asof=now, sessions=reports,
-                        signals=sum(r["stage"]=="confirmed" for r in reports),
+                        signals=sum(len(r.get("entries",[])) for r in reports),
                         unavailable=sum(r["stage"] in ("incomplete","no_data") for r in reports))
 
 
 def register_gas(app, store, broker, require):
     service = GasAnalysis(store, broker)
+    app.state.gas = service
     auth = [Depends(require)]
 
     @app.get("/api/natural-gas/live", dependencies=auth)

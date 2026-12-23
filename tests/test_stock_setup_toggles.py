@@ -21,10 +21,16 @@ def scan(rows,bear,keys):
 def test_only_selected_special_setup_can_confirm(bear,kind):
     values=([(125,130,115,120),(120,121,119,120.5)] if kind=='second'
         else [(120,130,115,125),(125,126,121,122),(122,124,122,123)])
+    if bear:values[-1]=(120,132,119,131)
     rows=bars(values,bear);key='gap_'+kind+('_bearish' if bear else '_bullish')
     known,audit=scan(rows,bear,[key])
     assert known is not None and audit['entry_setup']==key
-    assert scan(rows,bear,[k for k in ENTRY_SETUPS if k!=key])[0] is None
+    others=[k for k in ENTRY_SETUPS if k!=key]
+    if bear and kind=='second':
+        # The full-session green-low break also covers the second bar.
+        assert scan(rows,bear,others)[1]['entry_setup']=='gap_retracement_bearish'
+        others.remove('gap_retracement_bearish')
+    assert scan(rows,bear,others)[0] is None
     assert scan(rows,bear,[])[1]['stage']=='setups_disabled'
 
 
@@ -72,7 +78,7 @@ def test_setup_validation_and_legacy_snapshot_defaults():
         with pytest.raises(ValidationError):StockSettings(entry_setups=value)
     legacy=StockSettings.from_snapshot({'engine':'nifty50'})
     assert set(legacy.enabled_entry_setups())==set(list(ENTRY_SETUPS)[:4])
-    assert len(stock_defaults('nifty50').enabled_entry_setups())==9
+    assert len(stock_defaults('nifty50').enabled_entry_setups())==10
     saved=StockSettings(entry_setups=['gap_second_bearish']).model_dump(mode='json')
     assert StockSettings.from_snapshot(saved).enabled_entry_setups()==['gap_second_bearish']
     assert StockSettings(entry_setups=[]).enabled_entry_setups()==[]

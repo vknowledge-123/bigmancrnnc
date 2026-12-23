@@ -11,11 +11,10 @@ from .stock_models import StockSettings
 from .stock_data import members,validate_engine_universe
 from .stock_market import StockMarket
 from .stock_strategy import ranking_with_sync,entry_confirmation,risk_plan,protection_levels,rounded,cost,fill,next_full_candle,holding_deadline
-from .price_action import entry_signal,MissingPatternData,shortcut_rejection
+from .price_action import MissingPatternData,shortcut_rejection
 from .opening_stock_signals import gap_rejection,is_gap_retracement
 from .dhan import BrokerError,MarketRateLimit,quote_fresh,limit_price
-from .nifty_bias import first_entry,index_bias,breakouts,direction_at
-from .strategy import bias_from
+from .nifty_bias import first_entry,index_bias
 from .nifty_futures import daily_series
 from .stock_sectors import sector_policy
 from .stock_forced_entry import signal as forced_signal,bias_info as forced_bias
@@ -514,11 +513,6 @@ class StockExecutor:
             self.reset(r,blocked,now)
             self.save(r,'gap_retracement_cancelled')
             return
-        if s.nifty.bias_rule_version==2 and not retry and not forced:
-            events=breakouts(context['nifty'],now.date(),now,s.nifty.adjustment_time)
-            changed=next((e for e in events if signal<datetime.fromisoformat(e['time'])<=now and e['bias']!=r['bias']),None)
-            if changed:
-                self.reset(r,'Nifty direction changed while waiting for frozen stock',datetime.fromisoformat(changed['time']));self.save(r);return
         confirm=reentry_confirmation if retry else entry_confirmation
         after=datetime.fromisoformat(setup['scan_start']) if retry else signal
         confirmation_args={} if retry else dict(nifty_audit=setup['nifty_confirmation'])

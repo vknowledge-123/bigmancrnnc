@@ -53,9 +53,12 @@ def test_replay_preserves_anchor_and_uses_closed_retest_extreme(bear,case):
     assert trade['risk_per_lot']==100
     if case=='over_budget':
         failed,=day['entry_rejections']
-        assert failed['setup']==s.entry_setups[0] and failed['size']['risk_per_lot']==720
+        assert failed['setup']==s.entry_setups[0] and failed['size']['risk_per_lot']==(620 if bear else 720)
     elif case=='invalidated':
-        assert trade['nifty_confirmation']['gap_invalidation']['time']==d.spot[1].timestamp.isoformat()
+        if bear:
+            assert trade['nifty_confirmation']['gap_invalidation'] is None
+            assert day['entry_rejections'][0]['size']['risk_per_lot']==420
+        else:assert trade['nifty_confirmation']['gap_invalidation']['time']==d.spot[1].timestamp.isoformat()
     d.options.pop(4)
     assert run(d,s)['sessions'][0]['status']=='incomplete'
 

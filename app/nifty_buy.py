@@ -179,6 +179,15 @@ def signal_for(spot, daily, day, s, trades, asof, *, manual=None, paper=False, l
     return known,audit
 
 
+def spot_chart_signal(spot, daily, day, settings, until, previous, info, *, cache=None, gap_range=None):
+    """Chart-only scan. Include the final close, without changing the trading window."""
+    close = datetime.combine(day, time(15, 30), IST)
+    window = settings.nifty.model_copy(update=dict(entry_time='09:16', exit_time='15:31'))
+    chart = settings.model_copy(update=dict(nifty=window, stop_mode='premium', backtest_direction='auto'))
+    return signal_for(spot, daily, day, chart, [], min(close, until), previous=previous,
+                      bias_info=info, scan_cache=cache, gap_range=gap_range)
+
+
 def signal_close(spot, known):
     rows=[b for b in spot if b.timestamp==known-timedelta(minutes=1)]
     if len(rows)!=1:

@@ -153,7 +153,7 @@ class Bitcoin:
         data = self.history(rules.start-DAY,rules.end)
         reports = [analyse(d,data[d-DAY],data[d],now,rules) for d in sorted(data) if d>=rules.start]
         return dict(contract=CONTRACT,asof=now,sessions=reports,settings=rules,
-                    signals=sum(s["stage"]=="confirmed" for s in reports),
+                    signals=sum(len(s.get("entries",[])) for s in reports),
                     unavailable=sum(s["stage"]=="incomplete" for s in reports))
 
 

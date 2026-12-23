@@ -8,7 +8,6 @@ from .models import IST, BacktestRequest
 from .strategy import fill_price, trading_cost
 from .price_action import shortcut_rejection
 from .opening_stock_signals import gap_rejection
-from .nifty_bias import breakouts, direction_at
 from .backtest import run_backtest
 
 LABELS = {
@@ -42,10 +41,6 @@ def retry_invalid(audit, spot, signal, stamp, s):
     level = audit.get("confirmation_level") or spot[signal - policy.MINUTE].open
     if min(latest.close, price) <= level if bias == "bullish" else max(latest.close, price) >= level:
         return "Nifty lost the confirmation level"
-    if stamp.time() > time.fromisoformat(s.adjustment_time):
-        events = breakouts(spot.values(), stamp.date(), stamp, s.adjustment_time)
-        if direction_at(events, stamp, bias) != bias:
-            return "Opposite Nifty breakout"
     return None
 
 

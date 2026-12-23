@@ -8,7 +8,8 @@ from . import realtime
 from .dhan import BrokerError
 from .models import Bar, IST, now_ist
 from .nifty_bias import index_bias
-from .nifty_buy import option_key, signal_for
+from .nifty_buy import option_key, spot_chart_signal
+from .signal_levels import with_levels
 from .nifty_futures import daily_series
 from .nifty_reconciliation import reconcile
 from .strategy import previous_candle
@@ -55,6 +56,12 @@ def setup_details(audit, bias, through):
         level('Opening '+edge, audit.get('sweep_level'), sweep)
         if audit.get('retest_rule') == 'updated_day_extreme_sweep':
             level('Updated '+edge, audit.get('retest_level'), retest)
+    elif key == 'early_low_breakdown':
+        name = 'Previous low breakdown'
+        level('Previous low', audit.get('sweep_level'), sweep)
+    elif audit.get('special_rule')=='gap_down_green_low_break':
+        name = 'Gap down · Green low break'
+        level('Green low', audit.get('confirmation_level'), audit.get('opposite_candle'), 'reversal')
     elif key == 'early_high_rejection':
         name = 'Previous high rejection'
         level('Previous high', audit.get('sweep_level'), sweep)
@@ -109,9 +116,10 @@ def markers(record, candles, until):
                             direction=bias, price=close, strike=row.get('strike') or strike,
                             option_type=row.get('option_type') or kind,
                             setup=audit.get('entry_setup'), status=status,
+                            swing_start=audit.get('retest_candle') or audit.get('sweep_candle') or audit.get('opposite_candle'),
                             entry_time=row.get('entry_time'), **setup_details(audit, bias, stamp))
 
-    add(record.get('signal'), 'Signal only')
+    add(record.get('chart_signal') or record.get('signal'), 'Signal only')
     for attempt in record.get('attempts', []):
         add(attempt, 'Not entered')
     add(record.get('setup'), 'Pending')
@@ -125,7 +133,7 @@ def markers(record, candles, until):
 
 def pending_sweeps(record, candles):
     """Show an activated opening pattern without implying a confirmed order signal."""
-    audit = record.get('signal') or record.get('nifty_confirmation') or {}
+    audit = record.get('chart_signal') or record.get('signal') or record.get('nifty_confirmation') or {}
     if not candles or audit.get('stage') != 'waiting_directional_confirmation':
         return []
     pending = []
@@ -140,7 +148,7 @@ def pending_sweeps(record, candles):
 
 def chart_bias(record):
     """Use session bias even when the entry direction changed or a trade was skipped."""
-    for row in (record, record.get('signal'), record.get('setup'), record.get('current'),
+    for row in (record, record.get('chart_signal'), record.get('signal'), record.get('setup'), record.get('current'),
                 *record.get('trades', []), *record.get('attempts', [])):
         if not row:
             continue
@@ -156,10 +164,24 @@ def chart_bias(record):
 def chart(day, candles, until, record, source, message, **extra):
     values = list(candles.values())
     missing = sum(int((b.timestamp-a.timestamp)/MINUTE)-1 for a,b in zip(values, values[1:]))
+    recorded=markers(record,candles,until)
+    def spot_marker(audit):
+        match=next((m for m in recorded if m['known_at']==audit['signal_time'] and m['direction']==audit['bias']),None)
+        if match:
+            return match
+        candidate = markers(dict(signal=audit),candles,until)
+        return candidate[0] if candidate else None
+    if record.get('chart_signal'):
+        audit=record['chart_signal']
+        first_marker = spot_marker(audit) if audit.get('stage')=='confirmed' and audit.get('signal_time') else None
+        first = [first_marker] if first_marker else []
+    else:
+        first=[m for m in recorded if m['setup']!='nifty_stop_reentry'][:1]
+    signals=with_levels(first,candles,spot_marker)
     return dict(date=str(day), source=source, message=message, missing=missing, daily_bias=chart_bias(record),
                 candles=[dict(time=t.isoformat(), open=b.open, high=b.high, low=b.low, close=b.close)
                          for t,b in candles.items()],
-                signals=markers(record, candles, until), watching=pending_sweeps(record, candles), **extra)
+                signals=signals, watching=[] if signals else pending_sweeps(record, candles), **extra)
 
 
 class SignalCharts:
@@ -171,8 +193,8 @@ class SignalCharts:
         self.preview_failure = None
         self.scan_cache = {}
 
-    def history(self, key, day):
-        result = self.store.get('nifty_buy_result', key)
+    def history(self, key, day, result=None):
+        if result is None:result = self.store.get('nifty_buy_result', key)
         if not result or not result.get('sessions'):
             raise HTTPException(404, 'No sessions found in this Nifty buying run')
         sessions = {d['date']: d for d in result['sessions']}
@@ -191,20 +213,28 @@ class SignalCharts:
             rows = self.data.read(ref[0], day) if ref else []
         end = datetime.combine(day+timedelta(days=1), time(), IST)
         candles = closed_index(rows, day, end)
-        message = session.get('reason', '')
+        message = session.get('chart_issue') or session.get('reason', '')
         if not candles:
             message = 'No saved Nifty minutes for this session. ' + message
         return chart(day, candles, end, session, 'Backtest', message,
-                     dates=sorted(sessions), status=session['status'])
+                     dates=sorted(sessions), status=session['status'],
+                     saved_first='chart_signal' not in session,chart_issue=session.get('chart_issue'))
 
-    def preview(self, day, bars, until):
-        settings = self.config()
+    def preview(self, day, bars, until, session=None, market=None):
+        if session and session.get('settings'):
+            from .stock_execution import session_settings
+            settings = session_settings(session)
+        else:
+            settings = self.config()
         if settings.live_direction != 'auto':
             return {}, 'Forced direction is enabled. A manual signal requires an armed session.'
-        key = (day, settings.model_dump_json())
+        key = (day, settings.model_dump_json(), (session or {}).get('id'))
         stamp = (key, until, tuple((b.timestamp,b.open,b.high,b.low,b.close) for b in bars))
         if self.preview_cache and self.preview_cache[0] == stamp:
             return self.preview_cache[1]
+        if session and getattr(market,'nifty_daily',None) and session.get('daily_bias'):
+            # Prefer the same reconciled inputs as the armed engine.
+            self.reference = key, market.nifty_daily, getattr(market,'previous_minutes',None), session['daily_bias']
         if not self.reference or self.reference[0] != key:
             client = self.broker()
             daily = client.daily(day-timedelta(days=20), day)
@@ -214,8 +244,7 @@ class SignalCharts:
             info = index_bias(daily, day, settings, lambda days: daily_series(self.store, self.broker, days))
             self.reference = key, daily, previous, info
         _, daily, previous, info = self.reference
-        known, audit = signal_for(bars, daily, day, settings, [], until, live=True,
-                                  previous=previous, bias_info=info, scan_cache=self.scan_cache)
+        known, audit = spot_chart_signal(bars, daily, day, settings, until, previous, info, cache=self.scan_cache)
         message = ('First confirmed setup today. Preview only, before option and risk checks.'
                    if known else audit.get('reason', 'Watching completed Nifty candles'))
         result = dict(signal=audit, daily_bias=info), message
@@ -257,27 +286,31 @@ class SignalCharts:
             if issue or not complete:
                 state = 'delayed'
                 issue = issue or ('Incomplete Nifty minutes. Waiting for Dhan.' if candles else 'No Nifty candles returned for today.')
-            if session:
-                source = session['mode'].capitalize()+' session'
-                message = session.get('message','')
-            else:
-                source, message = 'Signal preview', ''
+            source = session['mode'].capitalize()+' session' if session else 'Signal preview'
+            message = session.get('message','')
+            automatic = session.get('settings',{}).get('live_direction')=='auto'
+            if not session or (automatic and (session.get('daily_bias') or market is None)):
                 if not issue and self.preview_failure and now < self.preview_failure[0]:
                     state, issue = 'delayed', self.preview_failure[1]
                 elif not issue:
                     try:
-                        session, message = self.preview(day, list(candles.values()), until)
+                        preview, note = self.preview(day, list(candles.values()), until, session, market)
+                        if session:
+                            session = dict(session, chart_signal=preview.get('signal'))
+                        else:
+                            session, message = preview, note
                         self.preview_failure = None
                     except (ValueError, BrokerError) as exc:
                         state, issue = 'delayed', str(exc)
                         self.preview_failure = now + timedelta(seconds=30), issue
-            if not session and self.reference and self.reference[0] == (day, self.config().model_dump_json()):
+            if not session and self.reference and self.reference[0] == (day, self.config().model_dump_json(), None):
                 session = dict(daily_bias=self.reference[3])
             return chart(day, candles, until, session, source, issue or message, status=state)
 
 
 def register_signals(app, store, auth, broker, config, executor):
     charts = SignalCharts(store, app.state.stock_data, broker, config, executor)
+    app.state.signal_charts = charts
     prefix = '/api/nifty-buy/signals'
 
     @app.get(prefix+'/runs', dependencies=auth)

@@ -25,6 +25,8 @@ function mountSweeps(bitcoin) {
   };
   const bias = s => ({long:'Long',short:'Short',neutral:'Neutral'}[s.bias] || '—');
   function statusLabel(s) {
+    if(s.entries?.length===2) return s.entries[1].stop_at?'Second SL hit':'Second entry confirmed';
+    if(s.entries?.[0]?.stop_at) return s.through===s.closing?'First SL hit · No re-entry':'First SL hit · Watching for re-entry';
     if(s.through===s.closing) {
       const ended = {
         waiting_sweep:'No entry · No swing sweep',
@@ -36,7 +38,10 @@ function mountSweeps(bitcoin) {
     }
     return stage[s.stage];
   }
-  const names = s => ({sweep:'Sweep',virtual:'Virtual',virtual_stop:'Stop hit',signal:bias(s)+' entry'});
+  const names = s => {
+    const entry=(s.bias==='long'?'▲':'▼')+' Setup '+bias(s);
+    return {sweep:'Sweep',virtual:'Virtual',virtual_stop:'Stop hit',signal:entry+' 1',stop:'SL 1',second_signal:entry+' 2',second_stop:'SL 2'};
+  };
   const table = (headers, rows) => `<div class="table-wrap"><table><thead><tr>
     ${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
   const row = cells => '<tr>'+cells.map(c=>`<td>${c}</td>`).join('')+'</tr>';
@@ -68,7 +73,8 @@ function mountSweeps(bitcoin) {
     tickTimer=setTimeout(ticker,5000);
   }
 
-  const chart=createGasChart(field,names,bitcoin);
+  const gapPanel=createGapPanel(route,root,field('chart'),()=>load());
+  const chart=createGasChart(field,names,bitcoin,gapPanel);
   // A running workbench can serve the new page before its Python process
   // reloads. Older responses include only the final 60 bars. Reuse the
   // preceding report, or request that one date once for this contract.
@@ -96,12 +102,15 @@ function mountSweeps(bitcoin) {
     }
   }
   function draw() {
-    if(current && active && !field('detail').hidden) chart.update(current,windowMode);
+    if(current && active && !field('detail').hidden) chart.update(current,current.prior_candles?.length?windowMode:'current');
   }
 
   function show(s) {
     current=s;
-    if(!s.prior_candles?.length) windowMode='current';
+    gapPanel.render(s,t=>{
+      if(windowMode!=='both'){windowMode='both';draw();}
+      chart.focus(t);field('frame').scrollIntoView({block:'nearest'});
+    });
     field('detail').hidden=false;
     field('both').disabled=field('prior').disabled=!s.prior_candles?.length;
     field('current').disabled=!s.candles.length;
@@ -110,12 +119,12 @@ function mountSweeps(bitcoin) {
     const p=s.previous;
     const pivotTime=t=>bitcoin?t.slice(5,10)+' '+hm(t):hm(t);
     field('context').textContent=(p ? `Previous session ${p.date} · Open ${money(p.open)} · Close ${money(p.close)} · Swings ${pivotTime(p.window_start)}–${pivotTime(p.window_end)} IST. ` : '') +
-      (s.reason || 'Data through '+when(s,s.through)+' IST.');
-    field('stats').innerHTML=[['Swept level',money(s.sweep_level)],['Virtual entry',when(s,s.virtual_at)],['Virtual stop',money(s.virtual_stop)],['First entry',when(s,s.signal_at)]]
+      (s.reason || 'Data through '+when(s,s.through)+' IST.')+(s.prior_issue?' '+s.prior_issue:'');
+    field('stats').innerHTML=[['Swept level',money(s.sweep_level)],['Virtual entry',when(s,s.virtual_at)],['Virtual stop',money(s.virtual_stop)],['First entry',when(s,s.signal_at)],['SL 1',money(s.entries?.[0]?.stop)],['Second entry',when(s,s.entries?.[1]?.known_at)],['SL 2',money(s.entries?.[1]?.stop)]]
       .map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join('');
     field('events').innerHTML=s.events.length ? table(['Event','Candle','Known at','Level / close','Rule'],s.events.map(e=>{
       const info=e.swept ? 'Crossed '+e.swept.map(p=>money(p.price)).join(', ')+' · Extreme '+money(e.extreme) :
-        e.opposite_time ? `Closed ${s.bias==='long'?'above':'below'} ${money(e.threshold)} from ${when(s,e.opposite_time)}` : 'Virtual stop touched or crossed';
+        e.opposite_time ? `Closed ${s.bias==='long'?'above':'below'} ${money(e.threshold)} from ${when(s,e.opposite_time)}` : e.event==='virtual_stop'?'Virtual stop touched or crossed':'Signal stop touched or crossed';
       return row([`<button class="gas-locate" data-time="${esc(e.time)}">${names(s)[e.event]} ↗</button>`,when(s,e.time),when(s,e.known_at),money(e.price),info]);
     })) : `<p class="help">${esc(s.reason || statusLabel(s))}</p>`;
     field('level-title').textContent='Previous swings · '+s.levels.length+(bitcoin?
@@ -141,10 +150,11 @@ function mountSweeps(bitcoin) {
   function results(data) {
     const el=field('results'), list=data.sessions;
     el.hidden=false;
-    el.innerHTML=`<h2>${data.signals} confirmed · ${list.length} session${list.length===1?'':'s'} · ${data.unavailable} unavailable</h2>`+
-      table(['Session','Bias','Virtual','Stop hit','First entry','Signal close','Status'],list.map((s,i)=>row([
+    el.innerHTML=`<h2>${data.signals} liquidity signals · ${list.length} session${list.length===1?'':'s'} · ${data.unavailable} unavailable</h2>`+
+      table(['Session','Bias','Virtual','Stop hit','First entry','Signal close','SL 1','Second entry','Second close','SL 2','Liquidity status','Model entries','Model net'],list.map((s,i)=>row([
         `<button data-index="${i}">${s.date}</button>`,bias(s),when(s,s.virtual_at),
-        when(s,s.events.find(e=>e.event==='virtual_stop')?.known_at),when(s,s.signal_at),money(s.signal_price),esc(s.reason || statusLabel(s))
+        when(s,s.events.find(e=>e.event==='virtual_stop')?.known_at),when(s,s.signal_at),money(s.signal_price),money(s.entries?.[0]?.stop),when(s,s.entries?.[1]?.known_at),money(s.entries?.[1]?.price),money(s.entries?.[1]?.stop),esc(s.reason || statusLabel(s)),
+        s.mix?.selected?.trades.length??'—',s.mix?.comparable?money(s.mix.closed[s.mix.mode].reduce((a,b)=>a+b,0)):'—'
       ])));
     function select(i) {
       el.querySelectorAll('tbody tr').forEach((tr,j)=>tr.classList.toggle('selected',j===i));
@@ -174,8 +184,11 @@ function mountSweeps(bitcoin) {
     msg.textContent='Loading five-minute candles from '+(bitcoin?'CoinDCX…':'Dhan…');
     try {
       const settings=bitcoin?{window_hours:Number(field('hours').value),ignore_swept:field('ignore').checked,weekends:field('weekends').checked}:{};
-      const data=live ? await api('/'+route+'/live',bitcoin?settings:undefined) :
-        await api('/'+route+'/backtest',{...settings,start:field('start').value,end:field('end').value});
+      const payload={rules:settings};
+      if(!live)Object.assign(payload,{start:field('start').value,end:field('end').value});
+      const data=await api(gapPanel.root+(live?'/live':'/backtest'),payload);
+      if(id!==version)return;
+      gapPanel.update(data);
       if(id!==version) return;
       if(!bitcoin) await completeHistory(data);
       if(id!==version) return;

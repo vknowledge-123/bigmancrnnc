@@ -114,8 +114,8 @@ def test_december_8_retracement_and_mirror_preserve_official_levels(archive,bull
         for i,row in enumerate(rows):
             stamp=START+timedelta(days=1)+i*MINUTE
             entry=scanner.update(bar(stamp,*row),stamp+MINUTE)
-            if i<2 or not ref:assert entry is None
-        if ref:
+            if i<2 or not ref or not bull:assert entry is None
+        if ref and bull:
             assert entry['entry_setup']==key and entry['gap_source']=='regular_minutes'
             assert entry['previous_high']==prior.high and entry['previous_low']==prior.low
             assert entry['signal_time'].endswith('09:18:00+05:30')

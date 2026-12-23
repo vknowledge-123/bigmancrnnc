@@ -226,7 +226,8 @@ def first_entry(spot,daily,day,settings,asof=None,scan_start=None,opening_setups
         bar=index.get(stamp)
         if bar is None:raise MissingPatternData(f'Missing Nifty minute for direction: {stamp:%Y-%m-%d %H:%M}')
         known=stamp+minute
-        if settings.bias_rule_version==2 and stamp>=boundary and high is not None:
+        # Only the legacy spread profile uses timed breakout direction overrides.
+        if allowed_setups is None and not opening_setups and settings.bias_rule_version==2 and stamp>=boundary and high is not None:
             direction='bullish' if bar.close>high else 'bearish' if bar.close<low else None
             if direction:events.append(dict(bias=direction,time=known.isoformat(),candle=stamp.isoformat(),day_high=high,day_low=low,close=bar.close))
         high=max(high or bar.high,bar.high);low=min(low or bar.low,bar.low)

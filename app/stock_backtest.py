@@ -1,11 +1,10 @@
 """Minute replay of Nifty-triggered single-stock intraday positions."""
-from datetime import datetime,time,timedelta,date
+from datetime import datetime,time,timedelta
 from .models import IST,Bar
 from .jobs import replay_cpu
-from .nifty_bias import first_entry,index_bias,breakouts,direction_at
+from .nifty_bias import first_entry,index_bias
 from .dhan import BrokerError
-from .strategy import bias_from
-from .price_action import entry_signal,shortcut_rejection
+from .price_action import shortcut_rejection
 from .opening_stock_signals import gap_rejection,is_gap_retracement
 from .stock_strategy import ranking_with_sync,entry_confirmation,risk_plan,fill,cost,next_full_candle,holding_deadline
 from .stock_data import validate_engine_universe
@@ -121,14 +120,6 @@ def replay_day(context,day,s,cancel=lambda:False):
                 if blocked:
                     attempt['reason']=blocked
                     cursor=known if not result['trades'] else next_full_candle(known)
-                    continue
-            if s.nifty.bias_rule_version==2 and not forced:
-                events=breakouts(context['nifty'],day,known,s.nifty.adjustment_time)
-                changed=next((e for e in events if signal<datetime.fromisoformat(e['time'])<=known and e['bias']!=bias),None)
-                if changed:
-                    attempt['reason']='Nifty direction changed while waiting for frozen stock'
-                    cursor=datetime.fromisoformat(changed['time'])
-                    if result['trades']:cursor=next_full_candle(cursor,s.nifty.pa_timeframe_minutes)
                     continue
         try:trade=simulate_trade(context,selected,confirmation,known,bias,s,result['pnl'])
         except ValueError as exc:

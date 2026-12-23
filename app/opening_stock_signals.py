@@ -6,7 +6,7 @@ from .price_action import MissingPatternData
 
 
 def is_gap_retracement(audit):
-    return bool(audit and audit.get('entry_setup') in ('gap_retracement_bullish','gap_retracement_bearish'))
+    return bool(audit and audit.get('special_rule')!='gap_down_green_low_break' and audit.get('entry_setup') in ('gap_retracement_bullish','gap_retracement_bearish'))
 
 
 def _breach(bull,level,price,stamp):
@@ -49,9 +49,9 @@ class OpeningStockSignals:
         self.gap_range=gap_range
         self.allowed_setups=allowed_setups
         self.previous=previous;self.first=None;self.last=None;self.zone_touch=None
-        self.gap_bias=None;self.zone=None;self.early_sweep=None;self.green=None
+        self.zone=None;self.early_sweep=None;self.green=None
         self.gap_invalidation=None
-        self.early_low_sweep=None;self.red=None
+        self.early_low_sweep=None;self.red=None;self.pdl_break=None
         self.early_low_version=early_low_version;self.prior_context=None;self.long_trigger=None
         self.opening_two_low_sweep=False
         if early_low_version>=2 and self.enabled('early_low_rejection') and previous.close>previous.open:
@@ -62,35 +62,32 @@ class OpeningStockSignals:
         previous=self.previous;bull=previous.close>previous.open;bear=previous.close<previous.open
         if self.first is None:
             self.first=bar
-            # Only the retracement variant can use the regular-session range.
-            self.daily_gap=(bull and bar.low>previous.high) or (bear and bar.high<previous.low)
+            # Only the bullish retracement can use a regular-session range.
+            self.daily_gap=bull and bar.low>previous.high
             levels=self.gap_range or dict(high=previous.high,low=previous.low)
-            self.retrace_gap=(bull and bar.low>levels['high']) or (bear and bar.high<levels['low'])
-            if self.daily_gap or self.retrace_gap:self.gap_bias='bullish' if bull else 'bearish'
+            self.retrace_gap=bull and bar.low>levels['high']
             width=bar.high-bar.low
-            if self.gap_bias and width>0:
-                self.zone=(bar.high-.6*width,bar.high-.5*width) if bull else (bar.low+.5*width,bar.low+.6*width)
+            if (self.daily_gap or self.retrace_gap) and width>0:
+                self.zone=(bar.high-.6*width,bar.high-.5*width)
         first=self.first;candidate=None
-        if self.gap_bias and self.zone and bar.timestamp>first.timestamp:
-            long=self.gap_bias=='bullish'
-            forward=bar.close>bar.open if long else bar.close<bar.open
-            opposite=self.last is not None and (self.last.close<self.last.open if long else self.last.close>self.last.open)
+        if self.zone and bar.timestamp>first.timestamp:
+            forward=bar.close>bar.open
+            opposite=self.last is not None and self.last.close<self.last.open
             immediate=(bar.timestamp==first.timestamp+timedelta(minutes=1) and opposite and forward)
             # A completed opposite-colour candle must visit the pullback zone
             # before a subsequent direction-colour candle confirms.
-            second_key='gap_second_'+self.gap_bias;retrace_key='gap_retracement_'+self.gap_bias
+            second_key='gap_second_bullish';retrace_key='gap_retracement_bullish'
             # Test the wick before accepting a close, even on the confirmation
             # candle. The separate second-candle colour setup is independent.
             if self.retrace_gap and self.enabled(retrace_key) and self.gap_invalidation is None:
-                self.gap_invalidation=_breach(long,first.low if long else first.high,
-                                              bar.low if long else bar.high,bar.timestamp)
+                self.gap_invalidation=_breach(True,first.low,bar.low,bar.timestamp)
             touches_zone=bar.low<=self.zone[1] and bar.high>=self.zone[0]
             second=self.daily_gap and immediate and self.enabled(second_key)
             retracement=self.retrace_gap and self.gap_invalidation is None and self.zone_touch is not None and self.enabled(retrace_key)
             if forward and opposite and (second or retracement):
-                candidate=self.audit(bar,known,self.gap_bias,'gap_first_candle_colour_reversal' if second else 'gap_first_candle_retracement')
+                candidate=self.audit(bar,known,'bullish','gap_first_candle_colour_reversal' if second else 'gap_first_candle_retracement')
                 candidate.update(entry_setup=second_key if second else retrace_key,activation_rule='strict_directional_gap',sweep_required=False,
-                    activation_reason='first_candle_entirely_above_previous_high' if long else 'first_candle_entirely_below_previous_low',
+                    activation_reason='first_candle_entirely_above_previous_high',
                     anchor_candle=first.model_dump(mode='json'),retracement_zone_low=self.zone[0],retracement_zone_high=self.zone[1],
                     retracement_measure='First candle full high-low range; 50% to 60%',
                     retracement_required=not second,retest_rule='first_candle_colour_exception' if second else 'first_candle_50_60_percent',
@@ -99,19 +96,33 @@ class OpeningStockSignals:
                     opposite_candle=self.last.timestamp.isoformat(),opposite_bar=self.last.model_dump(mode='json'))
                 if not second and self.gap_range:
                     candidate.update(gap_reference=self.gap_range, gap_source='regular_minutes',
-                        activation_reason='first_candle_above_regular_high' if long else 'first_candle_below_regular_low')
+                        activation_reason='first_candle_above_regular_high')
                 # The second-candle exception can also retest and confirm in one minute.
                 # Record the completed minute without changing which signals are allowed.
                 if second and touches_zone:
                     candidate.update(retest_rule='second_candle_50_60_percent',
                                      retest_candle=bar.timestamp.isoformat(),retest_known_at=known.isoformat())
-            backward=bar.close<bar.open if long else bar.close>bar.open
+            backward=bar.close<bar.open
             # Keep the full retracement window even if another candle revisits the zone.
             if self.gap_invalidation is None and self.zone_touch is None and backward and touches_zone:
                 self.zone_touch=bar
         # The high rejection has a ten-minute window. Low rejection stays at five.
         # A red candle may touch the level then close below an earlier green low.
         high_deadline=first.timestamp.replace(hour=9,minute=25,second=0,microsecond=0)
+        if bear and first.open>previous.low and self.enabled('early_low_breakdown'):
+            if self.pdl_break is None and known<=high_deadline and bar.low<previous.low:
+                self.pdl_break=bar
+        if bear and bar.timestamp>first.timestamp and self.green and bar.close<bar.open and bar.close<self.green.low:
+            if self.pdl_break and bar.timestamp>self.pdl_break.timestamp:
+                candidate=self.short_break(bar,known,self.pdl_break,'early_low_breakdown')
+                candidate['break_deadline']=high_deadline.isoformat()
+            elif first.high<previous.low:
+                # Keep the existing configuration keys, including the narrow
+                # second-minute toggle. Neither can bypass the green-low break.
+                if self.enabled('gap_retracement_bearish'):
+                    candidate=self.short_break(bar,known,first,'gap_retracement_bearish')
+                elif self.enabled('gap_second_bearish') and bar.timestamp==first.timestamp+timedelta(minutes=1):
+                    candidate=self.short_break(bar,known,first,'gap_second_bearish')
         # Opening at or above PDH rules out this setup for the entire session.
         eligible_high=self.enabled('early_high_rejection') and bear and first.open<previous.high and known<=high_deadline
         if eligible_high and self.early_sweep is None and bar.high>=previous.high:self.early_sweep=bar
@@ -182,6 +193,20 @@ class OpeningStockSignals:
         elif bar.close<bar.open:self.red=bar
         self.last=bar
         return candidate
+
+    def short_break(self,bar,known,trigger,key):
+        gap=key!='early_low_breakdown'
+        activated=(trigger.timestamp+timedelta(minutes=1)).isoformat()
+        audit=self.audit(bar,known,'bearish','gap_down_green_low_break' if gap else 'pdl_breakdown')
+        audit.update(entry_setup=key,activation_rule='strict_directional_gap' if gap else 'previous_low_break_first_ten_minutes',
+            activation_reason='first_candle_entirely_below_previous_low' if gap else 'open_above_previous_low_then_break',
+            anchor_candle=trigger.model_dump(mode='json'),activation_time=activated,initial_confirmed_at=activated,
+            sweep_required=not gap,sweep_candle=trigger.timestamp.isoformat() if not gap else None,
+            sweep_level=self.previous.low,sweep_known_at=activated if not gap else None,
+            opposite_candle=self.green.timestamp.isoformat(),opposite_bar=self.green.model_dump(mode='json'),
+            confirmation_level=self.green.low,retracement_required=False,retest_rule='not_required',
+            entry_candle_rule='Red close below the latest earlier green low')
+        return audit
 
     def enabled(self,key):
         # The new long setup is opt-in; legacy callers retain their rules.

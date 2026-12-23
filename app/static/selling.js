@@ -2,8 +2,9 @@
 const sellingSetups={
  sweep_bullish:'Double bottom',sweep_bearish:'Double top',
  gap_anchor_bullish:'Gap-up anchor retest',gap_anchor_bearish:'Gap-down anchor retest',
- gap_retracement_bullish:'Gap-up retracement',gap_retracement_bearish:'Gap-down retracement',
- gap_second_bullish:'Gap up, red then green',gap_second_bearish:'Gap down, green then red',
+ gap_retracement_bullish:'Gap-up retracement',gap_retracement_bearish:'Red day, gap-down green-low break',
+ gap_second_bullish:'Gap up, red then green',gap_second_bearish:'Gap down, second red closes below first green low',
+ early_low_breakdown:'Red day, PDL break by 09:25 then short reversal',
  early_low_rejection:'Early low / deep sweep by 09:20',early_high_rejection:'Previous high rejection by 09:25'
 };
 const sellingStrikeModes={otm:'OTM · beyond the session extreme',atm:'ATM · nearest 50',itm:'ITM · one step from ATM',atm_itm:'Automatic · ATM or ITM'};
@@ -23,7 +24,7 @@ const sellingLimits=[
 const sellingCheck=(key,label)=>'<label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" id="sell-'+key+'">'+label+'</label>';
 $('setting-management_mode').closest('label').insertAdjacentHTML('afterend',
  '<div id="selling-settings" class="notice" hidden><h3>Automatic Greeks + OI</h3>'+
- '<p>One-minute Nifty cash signals set direction. The saved breakout time still filters entries. Management checks trend from the first available closed candles, independently of the breakout time.</p>'+
+ '<p>One-minute Nifty cash signals set direction. The saved breakout time does not restrict these entries. Management checks trend from the first available closed candles, independently of the breakout time.</p>'+
  '<div class="field-grid three">'+Object.entries(sellingSetups).map(([k,v])=>sellingCheck(k,v)).join('')+'</div>'+
  '<p class="help">Select at least one setup. Round-number qualification uses the round sweep setting below. Use 09:16 for early signals. The 09:45 shortcut and second-sweep checks still apply.</p>'+
  '<div class="field-grid three">'+sellingLimits.map(([k,v,min,max])=>'<label>'+v+'<input id="setting-'+k+'" type="number" min="'+min+'" max="'+max+'" step="'+(max===1?'1':'any')+'"></label>').join('')+'</div>'+

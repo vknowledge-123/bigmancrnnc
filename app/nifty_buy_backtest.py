@@ -5,7 +5,7 @@ from datetime import datetime, time, timedelta
 from .models import IST
 from .price_action import shortcut_rejection
 from .opening_stock_signals import gap_rejection
-from .nifty_buy import option_key, reject_initial, reject_reentry, signal_close, signal_for, virtual_premium
+from .nifty_buy import spot_chart_signal, option_key, reject_initial, reject_reentry, signal_close, signal_for, virtual_premium
 from .nifty_buy_gaps import MissingPremium
 from .nifty_buy_risk import (InvalidStop, initial_plan, position_size, activate, stop_hit, stop_reason,
                              check_reversal, MINUTE, needs_premium_swing, sweep_extreme, latest_swing)
@@ -179,6 +179,18 @@ def run(dataset,s,progress=lambda *a:None,cancel=lambda:False,prior_loader=None,
                                        previous=previous,futures=futures_loader,scan_start=scan_start,
                                        resume_after=resume_after,
                                        rejected_setups={row['setup'] for row in attempt.get('entry_rejections',[])})
+                if 'chart_signal' not in attempt and s.backtest_direction=='auto' and audit.get('daily_bias'):
+                    # Save the spot signal separately. Rejected premiums, scheduled trading
+                    # hours and order retries must never redefine the chart's first entry.
+                    if known and s.nifty.entry_time=='09:16' and not audit.get('skipped_setups'):
+                        attempt['chart_signal']=audit.copy()
+                    else:
+                        try:
+                            _,attempt['chart_signal']=spot_chart_signal(
+                                list(spot[day].values()),daily,day,s,max(spot[day])+MINUTE,previous,
+                                audit['daily_bias'],gap_range=attempt.get('reconciliation',{}).get('gap_range'))
+                        except ValueError as exc:
+                            attempt['chart_issue']=str(exc)
                 if not attempt['trades'] and (known or not attempt.get('entry_rejections')):
                     attempt['signal']=audit
                 if not known or known>=end:

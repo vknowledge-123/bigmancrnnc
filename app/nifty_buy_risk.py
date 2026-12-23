@@ -73,6 +73,8 @@ def position_size(plan,premium,lot_size,s,audit=None):
 def sweep_extreme(spot,known,direction,audit):
     """A spot reversal confirms its own extreme without waiting for a later pivot."""
     if not audit:return None
+    if audit.get('special_rule') in ('gap_down_green_low_break','pdl_breakdown'):
+        return _spot_extreme(spot,known.replace(hour=9,minute=15,second=0,microsecond=0),known,direction)
     if audit.get('entry_setup')=='nifty_stop_reentry':
         # Only the latest opposite candle and the move that broke its level
         # belong to this reversal. Never carry a pivot over from the first trade.
@@ -145,6 +147,7 @@ def initial_plan(spot_entry,premium,direction,s,known,spot,option_at,audit=None)
             elif audit.get('round_sweep_entry'):source='round_extreme'
             elif audit.get('round_entry'):source='round_sweep'
             elif audit.get('single_sweep_entry'):source='single_sweep'
+            elif audit.get('special_rule') in ('gap_down_green_low_break','pdl_breakdown'):source='session_high'
             elif audit['entry_setup']=='early_high_rejection':source='pdh_sweep'
             elif audit['entry_setup']=='early_low_rejection':source='opening_two_low_sweep'
             elif audit['entry_setup'] in GAP_SECONDS:source='gap_second_retracement'

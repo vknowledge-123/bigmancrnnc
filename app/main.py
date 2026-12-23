@@ -163,6 +163,8 @@ def create_app(root=None, start_worker=True, broker_factory=Dhan):
     register_buy_api(app,store,jobs,require,stock_broker,stock_executor,engine_lock)
     register_gas(app,store,broker,require)
     app.state.bitcoin=register_bitcoin(app,store,require)
+    from .ma_service import register_ma_gap
+    register_ma_gap(app,store,require)
 
     @app.exception_handler(ValueError)
     async def value_error(request,exc):
