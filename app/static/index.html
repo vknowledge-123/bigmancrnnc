@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nifty Condor · Trading workbench</title><link rel="stylesheet" href="/static/styles.css"><script defer src="/static/app.js"></script><script defer src="/static/selling.js"></script><script defer src="/static/stocks.js"></script><script defer src="/static/hybrids.js"></script><script defer src="/static/nifty-buy.js"></script><link rel="stylesheet" href="/static/signals.css"><script defer src="/static/signals.js"></script><script defer src="/static/updates.js"></script><link rel="stylesheet" href="/static/gas.css"><script defer src="/static/vendor/lightweight-charts-5.4.0/lightweight-charts.standalone.production.js"></script><script defer src="/static/gas-chart.js"></script><script defer src="/static/gas.js"></script></head>
+<body>
+<div id="login-screen" class="login-screen">
+  <form id="login-form" class="login-card"><div class="brand-icon">N</div><p class="eyebrow">YOUR LOCAL TRADING WORKBENCH</p><h1>Nifty Condor</h1><p>One view. Four legs.<br>A disciplined intraday workflow.</p><label for="password">Workbench password</label><input id="password" type="password" required autocomplete="current-password"><button class="primary" type="submit">Sign in</button><p class="help">On first launch, your password is saved in <code>data/admin-password.txt</code> inside the application folder.</p><p id="login-error" role="alert"></p></form>
+</div>
+<div id="workspace" hidden>
+  <aside class="sidebar"><a class="brand" href="#overview"><span class="brand-icon">N</span><span>Nifty Condor<small>TRADING WORKBENCH</small></span></a><div class="nav-label">WORKSPACE</div><nav aria-label="Main navigation"><button data-view="stocks" class="nav"><span>S</span>Nifty stock engine</button>
+    <button data-view="nifty-buy" class="nav"><span>N</span>Nifty option buying</button>
+    <button data-view="signals" class="nav"><span aria-hidden="true">∿</span>Signals</button>
+    <button data-view="natural-gas" class="nav"><span aria-hidden="true">◬</span>Natural Gas</button>
+    <button data-view="bitcoin" class="nav"><span aria-hidden="true">₿</span>Bitcoin Futures</button>
+    <button data-view="latency" class="nav"><span>L</span>Latency</button>
+    <button data-view="overview" class="nav active"><span>◈</span>Overview</button>
+    <button data-view="trade" class="nav"><span>⇄</span>Trading desk</button>
+    <button data-view="backtest" class="nav"><span>▥</span>Backtesting</button>
+    <button data-view="history" class="nav"><span>▤</span>Historical data</button>
+    <button data-view="strategy" class="nav"><span>⚙</span>Strategy settings</button>
+    <button data-view="connection" class="nav"><span>⌁</span>Connection</button>
+  </nav><div class="sidebar-bottom"><div class="rule-icon">↗ ↘</div><strong>Yesterday sets the bias.</strong><p>Green candle: bullish.<br>Red candle: bearish.<br>Doji: sit out.</p><div class="local-badge">LOCAL · SINGLE ACCOUNT</div><button id="logout" class="text-button">Sign out</button></div></aside>
+  <div class="main-shell"><header><div><span class="breadcrumb">WORKSPACE</span><span id="page-name">Overview</span></div><div class="header-right"><label>Engine <select id="engine-choice"><option value="stocks">Nifty-triggered stocks</option><option value="nifty50">Nifty 50 leaders</option><option value="stock_options">Nifty stock options - ATM buys</option><option value="nifty_buy">Nifty option buying</option><option value="options">Nifty option selling</option></select></label><span id="connection-badge" class="badge">Dhan not connected</span><time id="clock">Asia / Kolkata</time></div></header>
+  <main><div id="server-update-notice" class="notice warning" hidden>The server is running an older version. Stop it with Ctrl+C and restart run.py to load automatic contract history.</div>
+    
+<section id="view-bitcoin" class="view sweep-view" hidden>
+ <div class="page-title">
+  <div><p class="eyebrow">COINDCX · BTC/USDT PERPETUAL · 5 MIN</p><h1>Bitcoin Futures</h1></div>
+  <div class="sg-switch" role="group" aria-label="Bitcoin data source">
+   <button id="btc-live" aria-pressed="true">Live market</button>
+   <button id="btc-replay" aria-pressed="false">Backtest</button>
+  </div>
+ </div>
+ <div class="panel">
+  <div class="gas-row">
+   <strong id="btc-contract">BTC/USDT · Perpetual</strong>
+   <span id="btc-ticker">Connecting to CoinDCX…</span>
+   <button id="btc-refresh" class="secondary">Refresh candles</button>
+  </div>
+  <p class="help">Sessions run from 05:30 IST to 05:30 the next day. Select dates by session start. Signals use completed candles only. No orders, exits or P&amp;L.</p>
+  <div id="btc-rules">
+   <label>Previous swing window
+    <select id="btc-hours"><option value="5">5 hours</option><option value="8">8 hours</option><option value="12">12 hours</option><option value="24">24 hours</option></select>
+   </label>
+   <label><input type="checkbox" id="btc-ignore" checked> Ignore already-swept swings</label>
+   <label><input type="checkbox" id="btc-weekends" checked> Weekend signals</label>
+  </div>
+  <form id="btc-dates" hidden>
+   <label>From<input type="date" id="btc-start" required></label>
+   <label>Through<input type="date" id="btc-end" required></label>
+   <button class="primary">Run backtest</button>
+   <small>Up to 31 completed sessions</small>
+  </form>
+  <div id="btc-status" role="status"></div>
+ </div>
+ <div class="panel" hidden id="btc-results"></div>
+ <div id="btc-chart-slot"></div>
+ <details class="panel"><summary>How Bitcoin signals work</summary>
+  <p>The previous 24-hour candle sets the bias. Green allows longs, red allows shorts and a flat candle gives no signal. A pivot must be strictly higher or lower than two candles on both sides within the selected window.</p>
+  <p>Gray markers show levels broken before the session began. The filter excludes those levels by default. A long starts with a break below a swing low, then a green close above the latest red high. The lowest low from sweep through reversal is the virtual stop.</p>
+  <p>After that stop is hit, a later bullish reversal confirms the first entry. Shorts mirror the rule using a swing high, the highest high for the virtual stop and a red close below the latest green low. Each session ends its scan at the first confirmation.</p>
+ </details>
+</section>
+<section id="view-natural-gas" class="view sweep-view" hidden>
+ <div class="page-title">
+  <div><p class="eyebrow">MCX · NATURALGAS-FUT · 5 MIN · IST</p><h1>Natural Gas</h1></div>
+  <div class="sg-switch" role="group" aria-label="Natural Gas data source">
+   <button id="gas-live" aria-pressed="true">Live market</button>
+   <button id="gas-replay" aria-pressed="false">Backtest</button>
+  </div>
+ </div>
+ <div class="panel">
+  <div class="gas-row">
+   <strong id="gas-contract">Current expiry</strong>
+   <button id="gas-refresh" class="secondary">Refresh candles</button>
+   <form id="gas-dates" hidden>
+    <label>From<input type="date" id="gas-start" required></label>
+    <label>Through<input type="date" id="gas-end" required></label>
+    <button class="primary">Run backtest</button>
+   </form>
+  </div>
+  <p class="help">Signals only. No orders, exits or P&amp;L. Both views use the current standard future throughout. Replay up to 31 calendar days of available history.</p>
+  <div id="gas-status" role="status"></div>
+ </div>
+ <div class="panel" hidden id="gas-results"></div>
+ <div id="gas-detail" hidden>
+  <div class="panel">
+   <div class="gas-row"><h2 id="gas-heading"></h2><strong id="gas-stage"></strong></div>
+   <p id="gas-context" class="help"></p>
+   <div id="gas-stats"></div>
+   <div id="gas-frame">
+    <div class="gas-row">
+     <div class="sg-switch" role="group" aria-label="Natural Gas chart window">
+      <button id="gas-both" aria-pressed="true">2 sessions</button>
+      <button id="gas-current" aria-pressed="false">Session only</button>
+      <button id="gas-prior" aria-pressed="false">Previous 5 hours</button>
+     </div>
+     <div id="gas-tools" role="group" aria-label="Chart controls">
+      <button id="gas-minus" aria-label="Zoom out" title="Zoom out">−</button>
+      <button id="gas-plus" aria-label="Zoom in" title="Zoom in">+</button>
+      <button id="gas-fit" title="Show the full session and reset both scales">Fit all</button>
+      <button id="gas-auto" title="Fit prices to visible candles">Auto price</button>
+      <button id="gas-expand" aria-pressed="false" title="Expand chart or press Escape to return">⛶ Expand</button>
+     </div>
+    </div>
+    <div id="gas-legend"><strong id="gas-instrument"></strong><span id="gas-ohlc"></span></div>
+    <div id="gas-reference" hidden>
+     <span id="gas-window"></span>
+     <button id="gas-compare" hidden></button>
+    </div>
+    <div id="gas-jumps" role="group" aria-label="Focus chart on event"></div>
+    <div id="gas-chart" role="region" aria-label="Interactive five-minute Natural Gas chart" tabindex="0"></div>
+    <div id="gas-grip" role="separator" aria-orientation="horizontal" aria-valuemin="260" aria-valuemax="1400" aria-label="Resize chart height" tabindex="0" title="Drag to resize chart height"></div>
+    <p id="gas-caption" class="help">The shaded area marks the previous session’s final five hours. Select an event to focus its candle. Event times show the close and the time axis shows candle starts in IST. Drag either axis to stretch it.</p>
+    <small id="gas-credit">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts™</a></small>
+   </div>
+  </div>
+  <div class="panel"><h2>Signal sequence</h2><div id="gas-events"></div></div>
+  <details class="panel"><summary id="gas-level-title">Previous swings</summary><div id="gas-levels"></div></details>
+ </div>
+ <details class="panel"><summary>How the setup works</summary>
+  <p>Previous session green gives a long bias all day. Red gives a short bias. A flat session gives no signal. Swings must be strictly above or below the two candles on each side within the final five hours.</p>
+  <p>For a long, price sweeps below a swing low and a green candle closes above the most recent red high. The virtual stop is the lowest low from sweep through reversal. After a stop touch, a later green reversal confirms entry. Shorts mirror these rules using swing highs and red closes below the latest green low.</p>
+  <p>Only completed five-minute bars count. Times show when the candle closes and the signal becomes known. Prices are chart references. The scan ends at the first confirmed entry.</p>
+ </details>
+</section>
+<section id="view-signals" class="view" hidden>
+ <div class="page-title">
+  <div><p class="eyebrow">NIFTY OPTION BUYING</p><h1>Signals</h1></div>
+  <div class="sg-switch" role="group" aria-label="Chart source">
+   <button id="sg-live" aria-pressed="false">Live market</button>
+   <button id="sg-history" aria-pressed="false">Backtest</button>
+  </div>
+ </div>
+ <div id="sg-picker" hidden>
+  <label>Saved backtest<select id="sg-run"></select></label>
+  <label>Session (IST)<select id="sg-date"></select></label>
+  <div class="sg-actions"><button aria-label="Previous session" id="sg-prev">‹</button><button aria-label="Next session" id="sg-next">›</button></div>
+ </div>
+ <article class="panel sg-card">
+  <div class="sg-toolbar">
+   <div><h2>NIFTY 50 <span>1m</span><span id="sg-bias" hidden></span></h2><span id="sg-source"></span></div>
+   <div class="sg-actions"><button id="sg-minus" aria-label="Zoom out">−</button><button id="sg-plus" aria-label="Zoom in">+</button><button id="sg-all">Full day</button><button id="sg-focus">Go to signal</button></div>
+  </div>
+  <div id="sg-info" aria-live="off"></div>
+  <div id="sg-stage" tabindex="0" role="group" aria-label="One-minute Nifty candlesticks. Use left and right arrows to inspect, plus and minus to zoom.">
+   <svg id="sg-chart" role="img" aria-label="Nifty spot and entry signals"></svg>
+   <div id="sg-tip" hidden></div>
+   <div id="sg-empty" role="status">Loading chart…</div>
+  </div>
+  <div class="sg-foot"><span><b class="sg-buy">▲ BUY / Long CE</b> <b class="sg-sell">▼ SELL / Short PE</b> <b class="sg-swept">● Liquidity level swept or touched</b></span><span id="sg-stamp"></span></div>
+ </article>
+ <div id="sg-notice" role="status"></div>
+ <article class="panel" id="sg-list" hidden>
+  <div class="panel-heading"><h2>Today’s signals</h2><span class="badge" id="sg-count"></span></div>
+  <div id="sg-feed"></div>
+ </article>
+ <p class="help">Prices are Nifty spot levels. Arrows mark the completed confirmation candle. A short Nifty signal means buying a put. Viewing this page never places orders.</p>
+</section>
+<section id="view-latency" class="view" hidden>
+ <div class="page-title"><div><p class="eyebrow">SYSTEM PERFORMANCE</p><h1>Latency</h1></div><span class="badge" id="latency-feed">Connecting</span></div>
+ <article class="panel"><h2>Execution timings</h2>
+ <p class="help" id="latency-account"></p>
+ <p class="help" id="latency-exchange"></p>
+ <p class="help">Recent workbench samples since startup. Each row keeps its latest 256 observations. P95 is the 95th percentile. A dash means no observation yet.</p>
+ <div class="table-wrap"><table><thead><tr><th>Stage</th><th>Latest</th><th>P95</th><th>Samples</th></tr></thead><tbody id="latency-rows"></tbody></table></div>
+ <p class="help">Tick timestamps have one-second precision. Submission delay starts at the permitted entry time. Fill delay ends when a broker fill is observed and includes reconciliation time. Positive slippage is adverse versus the decision quote. Paper trades have no broker acknowledgement or exchange fill.</p></article>
+</section>
+<section id="view-nifty-buy" class="view" hidden>
+ <div class="page-title"><div><p class="eyebrow">NIFTY 50 / INTRADAY</p><h1>Nifty option buying</h1>
+ <p>At each entry and re-entry, buy the nearest strike ending in 00 strictly below the completed Nifty signal close for a bullish call or strictly above it for a bearish put. A close of 25,976.15 selects 25,900 CE or 26,000 PE.</p></div></div>
+ <div class="two-col">
+  <article class="panel">
+   <div class="panel-heading"><h2>Signal and risk</h2><button class="text-button" id="buy-cash">Edit cash setups</button></div>
+   <div id="buy-source" class="notice">Loading the Nifty 50 cash settings...</div>
+   <form id="buy-settings">
+    <div class="field-grid three">
+     <label>Spot target (points)<input type="number" name="target_points" min="0.01" step="0.01" required></label>
+     <label>Initial stop<select name="stop_mode">
+      <option value="swing_premium">Premium at sweep or swing</option>
+      <option value="premium">Fixed premium distance (INR)</option></select></label>
+     <label id="buy-stop-label"><span id="buy-stop-unit">Stop distance (INR)</span><input type="number" name="stop_points" min="0.01" step="0.01" required></label>
+     <label id="buy-buffer-label" hidden>Swing buffer (INR)<input type="number" name="swing_buffer" min="0" max="500" step="0.01" required></label>
+     <label>Cost SL after (Nifty points)<input type="number" name="cost_trigger_points" min="0" step="0.01" required></label>
+     <label>3-min trail after (Nifty points)<input type="number" name="trail_trigger_points" min="0" step="0.01" required></label>
+     <label>Position size<select name="sizing_mode"><option value="risk">Risk per trade</option><option value="manual">Risk with a lot cap</option></select></label>
+     <label id="buy-risk-label">Risk per trade (INR)<input type="number" name="risk_per_trade" min="0.01" max="1000000" step="any" required></label>
+     <label id="buy-lots-label">Maximum lots<input type="number" name="option_lots" min="1" max="50" required></label>
+     <label>Premium budget (INR)<input type="number" name="option_premium_budget" min="1" step="any" required></label>
+     <label>Daily loss limit (INR)<input type="number" name="daily_loss_limit" min="1" step="any" required></label>
+     <label>Max live spread (bps)<input type="number" name="max_spread_bps" min="0.01" max="500" step="any" required></label>
+    </div>
+    <div class="field-grid three">
+     <label>Paper / live entry<select name="live_direction"><option value="auto">Cash setups</option><option value="bullish">Force call</option><option value="bearish">Force put</option></select></label>
+     <label>Backtest entry<select name="backtest_direction"><option value="auto">Cash setups</option><option value="bullish">Force call</option><option value="bearish">Force put</option></select></label>
+     <label>Forced test time (IST)<input type="time" name="backtest_entry_time" min="09:16" required></label>
+    </div>
+    <p class="help" id="buy-risk-help"></p><p class="help" id="buy-sizing-help"></p><p class="help">On a favourable Nifty move the cost stop replaces the original SL with the entry premium. The three-minute reversal exit runs alongside that stop. Set either trigger to zero to disable it. Costs and slippage still apply.</p>
+    <p class="help">Forced entries bypass bias and candle checks. In paper and live mode they use the latest completed minute when armed. Risk limits still apply.</p>
+    <button class="primary">Save buying settings</button> <span id="buy-saved" role="status"></span>
+   </form>
+  </article>
+  <div>
+   <article class="panel"><h2>Backtest</h2>
+    <form id="buy-range">
+     <h3>Date range</h3>
+     <label>Backtest period<select id="buy-period">
+      <option value="1m">1 month</option><option value="3m">3 months</option>
+      <option value="6m">6 months</option><option value="1y">1 year</option>
+      <option value="custom">Custom range (up to 5 years)</option>
+     </select></label>
+     <div class="field-grid"><label>From<input id="buy-from" type="date" required></label><label>Through<input id="buy-through" type="date" required></label></div>
+     <p class="help">Periods end on the Through date, up to yesterday (IST). Edit From for a custom range. Each session uses the nearest expiry and lot size from the pre-open NSE file. Missing premiums are fetched from Dhan and cached. Historical coverage varies.</p>
+     <fieldset><legend>Backtest only</legend>
+      <label class="checkbox"><input type="checkbox" id="buy-delay" checked> Allow a one-minute delay if the first entry premium is missing</label>
+      <p class="help">Use the next open of the same contract. A missing reference premium still makes a swing-stop replay incomplete. Delayed trades are flagged in results.</p>
+      <label class="checkbox"><input type="checkbox" id="buy-early-long"> Include Early Long by 09:20 in addition to the saved cash setups</label>
+      <p class="help" id="buy-early-help"></p>
+      <label class="checkbox"><input type="checkbox" id="buy-round-sweep" aria-describedby="buy-round-help"> Include round-number sweep reversals in this backtest</label>
+      <p class="help" id="buy-round-help" role="status"></p>
+      <label class="checkbox"><input type="checkbox" id="buy-intraday-gap"> Use the prior 09:15–15:30 range for gap retracements</label>
+      <p class="help">Backtest only. Compare the first candle with the prior 375 one-minute bars. The daily range remains in use if minutes are missing, the ending appears stale or a discrepancy cannot be checked with NSE. Daily bias and other setups keep their daily references.</p>
+     </fieldset>
+     <details id="buy-repair"><summary>Supply missing option minutes (optional)</summary>
+      <p class="help">Download the missing premiums CSV from an incomplete result. Fill the OHLC columns from verified one-minute records for that exact Nifty option. Volume is optional. The CSV applies only to this backtest and cannot replace existing prices.</p>
+      <label>Missing premiums CSV<input id="buy-supplement" type="file" accept=".csv,text/csv"></label>
+     </details>
+     <button class="primary">Fetch &amp; backtest range</button>
+    </form>
+    <h3>Saved dataset</h3>
+    <form id="buy-test"><label>Nifty option history<select id="buy-data" required></select></label>
+    <p class="help">Use rolling history or imported exact premiums. Check the expiry and historical lot size. Spread-only datasets may lack the required strike.</p>
+    <button class="primary">Run backtest</button> <button type="button" class="text-button" data-goto="history">Historical data</button></form>
+    <div id="buy-jobs"></div>
+   </article>
+   <article class="panel"><h2>Paper and live</h2>
+    <form id="buy-arm"><div class="field-grid"><label>Mode<select id="buy-mode"><option value="paper">Paper</option><option value="live">Live</option></select></label>
+    <label id="buy-confirm-label" hidden>Type LIVE<input id="buy-confirm" autocomplete="off"></label></div>
+    <p class="help">The nearest listed Nifty expiry is used. This app monitors the option premium stop and Nifty target and trailing triggers. Keep it running and connected. A stop cannot guarantee a fill price.</p>
+    <p class="notice warn" id="buy-arm-summary"></p>
+    <button class="primary">Arm Nifty buying</button></form>
+   </article>
+  </div>
+ </div>
+ <div id="buy-sessions"></div>
+ <article id="buy-result" class="panel" hidden></article>
+ <article class="panel"><h2>Saved Nifty buying backtests</h2><div id="buy-results"></div></article>
+</section>
+<section id="view-stocks" class="view" hidden>
+ <label>Stock engine<select id="stock-profile"><option value="stocks">Original stock universe</option><option value="nifty50">Nifty 50 leaders - supplied 50 stocks</option><option value="stock_options">Nifty stock options - ATM buys</option></select></label>
+ <div class="page-title"><div><p class="eyebrow">NIFTY SIGNALS / NSE CASH EQUITIES</p><h1 id="stock-engine-title">Trade the confirmed leader.</h1><p id="stock-engine-description">Nifty confirms direction. Freeze the top gainer or loser, then follow the selected entry rule.</p></div></div>
+ <div class="notice">Ranks use completed one-minute closes versus the previous trading-day close. Direct mode enters after Nifty confirms; stock-confirmation mode waits for the frozen leader. Long requires a positive gainer; short requires a negative loser. New setups require a fresh Nifty pattern after exit. No overnight positions.</div>
+ <p class="help">Nifty 50 cash and stock options use the same opening and daily rules as Nifty buying. With the sweep setup enabled, an opening extreme within 10 points of a full hundred allows direct entry on the first qualifying one-minute reversal after a break. Stock ranking and risk checks still apply. Two red days give mixed bias on a higher high. Other pairs give mixed bias on a lower low. A daily breakout in either Nifty spot or futures also permits both directions. Both markets must pass the same middle-candle test for at least two intervening sessions. Every high must stay below its own reference-day high for resistance, or every low above its own reference-day low for support. A touch in either market invalidates the level.</p>
+ <div class="two-col">
+  <article class="panel"><h2>Stock universe</h2><div id="stock-nifty50-import" hidden><p>Exactly the 50 symbols from your pasted list. Membership is a fixed user snapshot, not historical index membership. All 50 must resolve before trading or downloading history.</p><button id="stock-nifty50-resolve" class="primary" type="button">Load / refresh supplied Nifty 50 symbols</button></div><form id="stock-universe-form"><label>Universe name<input id="stock-universe-name" value="Uploaded Nifty 500 universe" required maxlength="100"></label><label>Symbols CSV<input id="stock-universe-file" type="file" accept=".csv" required></label><p class="help">Columns: Symbol, Series, ISIN Code. EQ mappings are verified with Dhan. BE/RR and unresolved symbols are shown explicitly.</p><button class="primary">Import and resolve symbols</button></form><label>Selected universe<select id="stock-universe"></select></label><button id="stock-universe-details" class="text-button">Inspect membership and exclusions</button><div id="stock-universe-summary"></div></article>
+  <article class="panel"><h2>Historical data and backtests</h2><form id="stock-history-form"><div class="field-grid"><label>From<input id="stock-history-start" type="date" required></label><label>Through<input id="stock-history-end" type="date" required></label></div><p class="help">Downloads Nifty plus all included stocks, with previous daily closes. Completed chunks are reused when retrying a cancelled or failed download. Maximum 90 days per download.</p><button class="secondary">Download stock history</button> <button id="stock-range-run" class="primary" hidden>Fetch &amp; backtest stock options</button></form><form id="stock-backtest-form"><label>Dataset<select id="stock-dataset" required></select></label><div id="stock-option-history-fields" hidden><label id="stock-option-expiry-label">Actual historical option expiry<input id="stock-option-expiry" type="date"></label><button id="stock-option-expiries" class="text-button" type="button">Load current stock-option expiries</button><p id="stock-option-expiry-list" class="help"></p><label>Option premium source<select id="stock-option-archive"><option value="__auto__">Automatic nearest monthly expiry per session</option><option value="">Dhan listed fixed-contract history</option><option value="__rolling__">Dhan expired stock options (rolling)</option></select></label><div id="stock-option-rolling-fields" hidden><label>Historical contract metadata<select id="stock-option-metadata"><option value="automatic">Automatic - dated NSE contract master</option><option value="manual">Advanced - verified manual metadata</option></select></label><label>Historical monthly series<select id="stock-option-series"><option value="1">1 - Near month</option><option value="2">2 - Next month</option><option value="3">3 - Far month</option></select></label><p class="help">Automatic mode loads the dated NSE contract master for the entire universe. After ranking, the selected stock's historical expiry, ATM strike, lot size and tick size are resolved automatically. No stock symbols or lot sizes need to be entered. Missing historical metadata is reported for the selected contract; today's values are never substituted.</p><div id="stock-option-manual-fields" hidden><label>Historical stock-option units: SYMBOL, LOT_SIZE, TICK_SIZE<textarea id="stock-option-units" rows="5" placeholder="One stock per line: symbol, units per lot, option tick size"></textarea></label><label><input id="stock-option-rolling-confirm" type="checkbox"> I verified the expiry date, monthly series, historical lot sizes and option tick sizes for these sessions.</label><p class="help">Manual mode requires a verified absolute expiry above and units for all potential selected stocks. Split at monthly series expiry changes.</p></div><p class="help">Rolling premium coverage is ATM +/-3. The historical ATM contract remains fixed through exit; missing candles are never replaced with another strike.</p></div><p class="help">The range button uses automatic nearest monthly expiry. The NSE pre-open file sets each contract and lot size. Dhan supplies listed or expired prices. Current listed expiries are only a live-contract reference. Fixed downloads need a currently listed contract; verified archives remain available. Missing premiums are incomplete.</p></div><button class="primary">Run stock backtest</button></form><div id="stock-coverage"></div><form id="stock-option-import-form" hidden><h3>Verified historical stock-option archive</h3><label>Archive name<input id="stock-option-import-name" value="Verified stock-option history" required></label><label>JSON archive<input id="stock-option-import-file" type="file" accept=".json" required></label><p class="help">Include the verified complete contract catalog, historical lot sizes and exact-contract candles. See README for the format.</p><button class="secondary">Import option archive</button></form></article>
+ </div>
+ <article class="panel"><h2>Stock strategy settings</h2><form id="stock-settings-form"><div id="stock-settings-fields" class="field-grid three"></div><p class="help">For non-round opening levels, a first reversal before the 09:45 candle stays virtual. Wait for a strict break of its Nifty low (long) or high (short), then a separate reversal. From 09:45 IST, the single-sweep shortcut requires no earlier reversal in that direction. Both the reversal close and Nifty entry price must be strictly below the opening low for longs or above the opening high for shorts. The round-level exception is unchanged. Favourable gaps keep the anchor retest. Nifty bias uses the same two-day mixed-bias rules as options; after 10:15, the latest closed-minute day-high/low breakout restricts new entries. Stocks do not add option hedges. Optional stock confirmation: green closes above latest earlier red high for longs; mirror for shorts. Direct Nifty mode does not require this extra stock pattern. A same-minute stock confirmation counts. Entry eligibility is close + 1 second; actual live fills may be later. Costs are estimates; stops do not guarantee the maximum loss.</p><button class="primary">Save stock settings</button><span id="stock-settings-status"></span></form></article>
+ <article class="panel"><h2>Paper and live trading</h2><form id="stock-trade-form"><div class="field-grid"><label>Mode<select id="stock-mode"><option value="paper">Paper</option><option value="live">Live</option></select></label><label id="stock-live-label" hidden>Type LIVE<input id="stock-live-confirm" autocomplete="off"></label></div><p class="help">Arm before the first signal: loading the full universe can take several minutes. Late signals are skipped. Cash orders use Dhan-managed brackets. Stock-option exits follow underlying prices and are monitored by this app; keep it running and connected. Option SL/target values are underlying prices, not option-premium orders; check API and static-IP requirements in Connection. Only one engine session can be active.</p><button class="primary">Arm stock session</button></form><div id="stock-sessions"></div></article>
+ <article class="panel"><h2>Stock jobs</h2><div id="stock-jobs"></div></article>
+ <article class="panel"><h2>Saved stock results</h2><div id="stock-results-list"></div></article>
+ <article id="stock-result" class="panel" hidden></article>
+</section>
+<section id="view-overview" class="view">
+      <div class="page-title"><div><p class="eyebrow">NIFTY 50 · INTRADAY OPTIONS</p><h1>A clear view of your next trade.</h1><p>Your bias, contracts and risk—in one place.</p></div><button class="primary refresh-market">Refresh market</button></div>
+      <div class="stats four"><article class="stat"><span>NIFTY SPOT</span><strong id="spot-value">—</strong><small id="spot-stamp">Connect Dhan to load market data</small></article><article class="stat"><span>TODAY’S BIAS</span><strong id="bias-value">Waiting</strong><small id="bias-note">Previous completed daily candle</small></article><article class="stat"><span>ENTRY / SQUARE-OFF</span><strong id="time-value">09:25 / 15:15</strong><small>Indian Standard Time</small></article><article class="stat"><span>ACTIVE SESSION P&amp;L</span><strong id="pnl-value">—</strong><small>Includes estimated exit costs</small></article></div>
+      <div class="two-col"><article class="panel spread-panel"><div class="panel-heading"><div><p class="eyebrow">THE STRATEGY</p><h2>Give your bias room to move.</h2></div><span class="badge teal">Defined-risk structure</span></div><p id="overview-strategy" class="muted">Choose an iron condor or directional credit spread in Strategy.</p><div id="overview-spread-art" class="spread-art" aria-label="Illustrative iron condor leg structure"><div class="spread-line"></div><div class="leg buy"><b>BUY PE</b><i></i><span>Put hedge</span></div><div class="leg sell"><b>SELL PE</b><i></i><span>Short put</span></div><div class="spot-marker">NIFTY</div><div class="leg sell"><b>SELL CE</b><i></i><span>Short call</span></div><div class="leg buy"><b>BUY CE</b><i></i><span>Call hedge</span></div></div><div class="panel-footer"><span>Same expiry · Equal lots · Hedges filled first</span><button class="text-button" data-goto="strategy">Configure strategy</button></div></article>
+      <article class="panel"><p class="eyebrow">GET STARTED</p><h2>From research to execution.</h2><div class="step"><span>1</span><div><strong>Explore the backtest</strong><p>Try labelled artificial data or import historical premiums.</p></div></div><div class="step"><span>2</span><div><strong>Connect your Dhan account</strong><p>Load Nifty prices, expiry dates and current contract details.</p></div></div><div class="step"><span>3</span><div><strong>Validate in paper mode</strong><p>Review strategy fills and exits before choosing live mode.</p></div></div><button class="secondary full" data-goto="backtest">Open backtesting</button></article></div>
+      <article class="panel"><div class="panel-heading"><h2>Session activity</h2><span class="badge" id="feed-badge">Feed idle</span></div><div id="overview-sessions" class="empty">No sessions yet. Start with a backtest, then arm a paper session.</div></article>
+    </section>
+    <section id="view-trade" class="view" hidden><div class="page-title"><div><p class="eyebrow">EXECUTION</p><h1>Trading desk</h1><p>Arm one intraday session. Every leg has a recorded order and fill history.</p></div><button class="secondary refresh-market">Refresh market</button></div>
+      <div class="two-col"><form id="trade-form" class="panel"><h2>Arm today’s strategy</h2><div class="field-grid"><label>Execution mode<select id="trade-mode"><option value="paper">Paper · simulated fills</option><option value="live">Live · real Dhan orders</option></select></label><label>Expiry<select id="trade-expiry" required><option value="">Refresh market to load</option></select></label></div><div class="notice">Uses your saved strategy settings. Arm before the entry window closes. Positions are managed only while this server is running.</div><label id="live-confirm-label" hidden>Type LIVE to authorize this session<input id="live-confirm" autocomplete="off" placeholder="LIVE"></label><button class="primary" type="submit" id="arm-button">Arm paper session</button></form><article class="panel"><h2>Execution rules</h2><ul class="plain-list"><li>Confirm the protective hedge is filled before selling its short option.</li><li>Buy back shorts before releasing their hedges.</li><li>Use fresh bid/ask and marketable limit orders.</li><li>Pause on position mismatches or uncertain orders.</li><li>Exit each day; no automatic next-day re-entry.</li></ul><p class="help">Stops are application-managed. A rejected exit remains visible and needs an explicit retry; a closed browser does not stop the server.</p></article></div><div id="sessions"></div>
+    </section>
+    <section id="view-backtest" class="view" hidden><div class="page-title"><div><p class="eyebrow">RESEARCH</p><h1>Test the rules. Inspect the trade-offs.</h1><p>Fixed contracts, actual historical premiums, and explicit execution assumptions.</p></div><button id="demo-button" class="secondary">Load demo dataset</button></div>
+      <form id="backtest-form" class="panel inline-form"><label class="grow">Dataset<select id="backtest-dataset" required><option value="">Import data or load demo</option></select></label><label>From<input id="backtest-start" type="date" required></label><label>Through<input id="backtest-end" type="date" required></label><button class="primary" type="submit">Run backtest</button></form><p class="help">Uses saved strategy settings. Demo prices are artificial and are never used for live trading.</p><div id="job-progress"></div>
+      <details class="panel"><summary>Compare intraday spreads: delta, structure and profit target</summary>
+      <form id="spread-research-form">
+      <p>Baseline: 0.30 delta, 100-point width, 50% net-profit target. Test 0.25 / 0.30 / 0.35 delta with 20 / 25 / 30 / 50% targets and known support/resistance. All other saved rules, costs and adjustment settings stay identical.</p>
+      <label>History datasets (Ctrl-click to select several)<select id="research-datasets" multiple size="6" required></select></label>
+      <p class="help">Choose one dataset per session, with a single verified expiry and broad delta candidate history. Include losing days and no-trade days. Minimum three training sessions and one later validation session. Missing candles exclude a candidate; they are never replaced with another strike.</p>
+      <div class="field-grid"><label>First session<input id="research-start" type="date" required></label><label>Last training session<input id="research-split" type="date" required></label><label>Last validation session<input id="research-end" type="date" required></label><label>Common risk budget per session (INR)<input id="research-budget" type="number" min="1" max="1000000" value="15000" required></label></div>
+      <p class="help">Whole lots are sized using prior-minute spread prices, estimated costs and capacity for one optional adjustment. Lot rounding leaves unused budget; this allowance is not a guaranteed loss cap or broker margin. The 50-lot maximum still applies. Only the frozen training winner and the baseline run on later sessions. Dates already inspected are not untouched validation.</p>
+      <button class="primary" type="submit">Run training and validation</button></form></details>
+      <details class="panel"><summary>Cross-expiry research: diagonals and double calendars</summary>
+      <form id="hybrid-form"><p>Research only. Compare credit spread vs directional diagonal on identical Nifty confirmations, or double calendar vs iron condor on the same range-qualified sessions. All legs close intraday. Trading settings are not changed.</p>
+      <label>Study<select id="hybrid-mode"><option value="directional">Directional: credit spread vs diagonal</option><option value="range">Range: iron condor vs double calendar</option></select></label>
+      <label>History (Ctrl-click to select both expiries and multiple dates)<select id="hybrid-datasets" multiple size="6" required></select></label>
+      <div class="field-grid"><label>First session<input id="hybrid-start" type="date" required></label><label>Last training session<input id="hybrid-split" type="date" required></label><label>Last validation session<input id="hybrid-end" type="date" required></label></div>
+      <button id="hybrid-coverage-button" class="secondary" type="button">Check expiry coverage</button><div id="hybrid-coverage"></div>
+      <label>Explicit expiry pairs (optional; one session,near expiry,far expiry per line)<textarea id="hybrid-pairs" rows="4" placeholder="2026-11-30,2026-12-01,2026-12-08"></textarea></label>
+      <p class="help">With exactly two cached expiries on a session, they are ordered near/far automatically. Otherwise enter an explicit pair. Verify the original expiry mapping. Both expiries need synchronized, fixed-contract minute bars; missing prices are never estimated or carried forward. Include losing days and no-trade days; only selected dates are evaluated.</p>
+      <div class="field-grid three" id="hybrid-fields"></div>
+      <details><summary>Range-session definition (range study only)</summary><p class="help">At the selected time, the completed session range, absolute open-to-last-close movement, and movement efficiency must all be below these limits. Efficiency = net movement / sum of absolute minute-close moves, including open to first close. This is an entry-time test, not a label based on the rest of the day.</p><label>Range decision time IST<input id="hybrid-range_entry_time" type="time" value="10:15" required></label><div class="field-grid" id="hybrid-range-fields"></div></details>
+      <p class="help">Sizing uses pre-entry spot shocks and independent IV shocks for each expiry, plus debit/vertical-loss floors and estimated costs. It is a planned allowance, not guaranteed maximum loss or margin. Whole lots leave unused budget. All candidates share a frozen rupee stop: the smaller of research budget and saved daily-loss limit. Net target = that stop multiplied by target R. Saved credit-percentage targets, strike-structure filters and directional adjustments are not used in this isolated comparison.</p>
+      <button class="primary">Run cross-expiry study</button></form>
+      <details><summary>Download two Dhan rolling expiries for one session</summary><form id="paired-history-form"><div class="field-grid"><label>Completed session<input id="pair-session" type="date" required></label><label>Historical units per lot (both expiries)<input id="pair-lot" type="number" min="2" max="10000" required></label></div><div class="field-grid" id="pair-expiry-fields"></div><label class="checkbox"><input id="pair-confirm" type="checkbox" required><span>I verified both historical expiry/rolling-series mappings and units per lot.</span></label><p class="help">Dhan rolling history does not return absolute expiry. Near series supports up to ATM +/-10; other series up to +/-3. Narrow coverage may miss a diagonal's ITM long or a fixed contract later in the day. Use exact-contract history or verified CSV for gaps; this download does not guarantee a complete backtest.</p><button class="secondary">Download both expiries</button></form></details>
+      </details>
+      <div id="backtest-results" hidden><div id="result-label" class="notice"></div><div id="research-result"></div><form id="complete-contracts-form" class="panel" hidden><h3>Complete fixed-contract history</h3><p class="help">Rolling ATM coverage can miss a selected hedge as Nifty moves. Download the four exact contracts and rerun these settings in a new dataset. The expiry must still be in Dhan's instrument master; for expired contracts, import verified fixed-contract CSV data. Missing candles are never filled with another strike.</p><div class="field-grid"><label>Historical units per lot<input id="complete-lot" type="number" min="2" max="10000" required placeholder="Units per lot on the session date"></label></div><p class="help">Verify units per lot for this expiry and session. Lots per trade stays at the saved strategy setting. Submitting confirms this historical lot size.</p><button class="secondary" type="submit">Download exact contracts &amp; rerun</button></form><div class="stats four" id="backtest-stats"></div><article class="panel"><div class="panel-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Net equity</h2></div><a id="export-csv" class="secondary" href="#">Export trades CSV</a></div><div id="equity-chart"></div></article><article class="panel"><h2>Session results</h2><div class="table-wrap"><table><thead><tr><th>Session</th><th>Bias</th><th>Credit ₹</th><th>Net P&amp;L ₹</th><th>Status</th><th>Exit / data issue</th></tr></thead><tbody id="result-rows"></tbody></table></div><div id="trade-detail"></div></article><details class="panel"><summary>Backtest assumptions &amp; limitations</summary><ul id="assumptions"></ul></details></div><div id="backtest-empty" class="panel empty"><div class="empty-icon">▥</div><h2>Your research starts here.</h2><p>Load the demo for a complete walkthrough, or bring your own historical data.</p><button class="text-button" data-goto="history">Open historical data</button></div>
+    </section>
+    <section id="view-history" class="view" hidden><div class="page-title"><div><p class="eyebrow">DATA LIBRARY</p><h1>Historical option premiums</h1><p>Download from Dhan or import candles with explicit contract identities.</p></div><a class="secondary" href="/api/data/template">Download CSV format</a></div><div class="two-col">
+      <form id="fixed-history-form" class="panel"><h2>Download exact contracts and backtest</h2><p class="help">Choose a session and an available option expiry. The app uses Nifty spot at your saved entry time, selects the strategy strikes once, and downloads their exact contract history through exit. No rolling ATM mapping is needed.</p><button id="load-history-expiries" class="secondary" type="button">Load current active expiries</button><div class="field-grid"><label>Historical session<input id="fixed-date" type="date" required></label><label>Option expiry<select id="fixed-expiry" required><option value="">Load expiries first</option></select></label><label>Historical units per lot<input id="fixed-lot" type="number" min="2" max="10000" required></label></div><label class="checkbox"><input id="fixed-confirm" type="checkbox" required><span>I verified the units per lot for this session. The loaded quantity is from the current contract master.</span></label><p class="help">Uses saved strategy settings. This dropdown contains current active expiries only. For expired contracts, enter the past expiry date in Expired options / rolling history below, or import verified fixed-contract CSV data. Missing minutes remain incomplete.</p><button class="primary" type="submit">Download exact contracts &amp; backtest</button></form><details class="panel"><summary>Expired options / rolling history</summary><form id="history-form" class="panel"><h2>Download expired-option history</h2><p class="help">For a 30 November 2026 backtest of the 1 December 2026 contract, enter Historical session = 2026-11-30 and Option contract expiry = 2026-12-01. The historical session must be before today and on/before the expiry. An expiry before today is allowed here; it does not need to appear in the active-contract dropdown.</p><div class="field-grid"><label>Historical session<input id="history-date" type="date" required></label><label>Option contract expiry (not backtest end date)<input id="history-expiry" type="date" required></label><label>Expiry type<select id="history-flag"><option>WEEK</option><option>MONTH</option></select></label><label>Rolling series<select id="history-code"><option value="1">1 · Near</option><option value="2">2 · Next</option><option value="3">3 · Far</option></select></label><label>Historical units per lot<input id="history-lot" type="number" min="2" max="10000" required placeholder="Units per lot, not number of lots"></label><label>ATM coverage ± strikes<input id="history-range" type="number" min="1" max="10" value="10" required></label></div><label class="checkbox"><input id="history-confirm" type="checkbox" required><span>I verified the expiry and historical lot size for this rolling series.</span></label><p class="help">Intraday means entry and exit on the same session date; the option expiry can be later. Enter the expiry of the actual option contract, not the last backtest date. Dhan returns actual strikes but does not return an absolute expiry in this response. This mapping must be correct. Units per lot is the contract quantity for one lot; set the number of lots in Strategy. Completed requests do not guarantee full strike coverage. When you run a backtest, the app automatically tries exact-contract history for missing option minutes and saves a new dataset. This requires saved Dhan credentials and contracts available in the current instrument master. If exact history is unavailable or still has gaps, the session remains incomplete.</p><button class="primary" type="submit">Download rolling premiums</button></form></details>
+      <form id="import-form" class="panel"><h2>Import fixed-contract candles</h2><p class="muted">One CSV with three row types: <code>daily</code>, <code>spot</code> and <code>option</code>.</p><label>Dataset name<input id="import-name" required maxlength="100" placeholder="Nifty · October research"></label><label class="file-drop">Choose a CSV<input id="import-file" type="file" accept=".csv,text/csv" required><span>Up to 25 MB · timestamps with timezone</span></label><p class="help">Option rows include expiry, strike, CE/PE and historical lot size. Include the previous daily candle and every minute for the four selected legs through exit. The downloadable format is an example, not a complete dataset.</p><button class="secondary" type="submit">Import dataset</button></form></div><article class="panel"><h2>Available datasets</h2><div id="datasets" class="empty">No historical datasets yet.</div></article><div id="data-jobs"></div>
+    </section>
+    <section id="view-strategy" class="view" hidden><div class="page-title"><div><p class="eyebrow">STRATEGY CONFIGURATION</p><h1>Your rules, made explicit.</h1><p>Changes apply to new sessions and backtests. Active sessions keep their original settings.</p></div></div><form id="settings-form"><article class="panel"><h2>Bias &amp; strike selection</h2><div class="rule-banner"><span>Nifty daily bias: mixed exceptions apply</span><b>GREEN → BULLISH / MIXED</b><b class="red-text">RED → BEARISH / MIXED</b><span>Doji → no trade</span></div><p class="help">Bullish: nearer short put, farther short call. Bearish: farther short put, nearer short call. Strikes round outward to 50-point intervals. One optional protected spread adjustment after an opposite day-range breakout; no repeated hedge stacking.</p><h3>Automatic options management</h3><label>Management profile<select id="setting-management_mode"><option value="legacy">Existing adjustment rules</option><option value="adaptive_v1">Automatic context and Greek guard - v1</option><option value="adaptive_oi">Automatic Greeks + OI</option></select></label><p class="help">Automatic v1 evaluates each completed minute while an options position is open. It tracks previous-day and opening-range levels, running extremes, confirmed swings, 100-point levels, gap behaviour and Fibonacci retracements. Your original Nifty entry pattern is preserved. After the saved adjustment time, an adverse day-extreme close or two-close daily/swing break may add one protected opposite spread, only while losing and only if fresh Greeks show at least a 10% reduction in absolute portfolio delta. The original credit remains the target/stop reference after adding the hedge. Existing daily-loss, capital, freshness and order controls still apply. No hedge stacking. Fib and round numbers are reference context, not standalone triggers. Historical Greeks are estimates; live Greeks come from Dhan. This profile independently enables one adjustment attempt even if the legacy adjustment selector is disabled. Validate it in backtests and paper mode before live use.</p><h3>Nifty bias and option adjustment</h3><div class="field-grid"><label>Daily bias rule<select id="setting-bias_rule_version"><option value="2">Two-candle mixed bias</option><option value="1">Legacy previous-candle colour</option></select></label><label>Option adjustment<select id="setting-directional_adjustment"><option value="true">Add one opposite protected credit spread</option><option value="false">Disabled</option></select></label><label>Breakout checks from (IST)<input id="setting-adjustment_time" type="time" required value="10:15"></label></div><p class="help">Two consecutive red candles give mixed bias only if the second high is higher. For every other pair, the latest low must be strictly below the previous low. A latest doji skips entry. Mixed days take the first Nifty price-action direction. From 10:15, completed one-minute closes beyond the prior running day high/low restrict new entries to the latest breakout direction. An opposite breakout while an option position is open can add one protected credit spread using the same expiry, lots and strike settings. The original stays open. Combined net P&amp;L and credit govern group profit/stop and daily-loss exits; manual Exit closes both. New risk requires available funds and capital. Additional premium does not guarantee loss reduction.</p><h3>Entry confirmation</h3><div class="field-grid"><label>Entry rule<select id="setting-entry_confirmation"><option value="none">Scheduled entry</option><option value="price_action">Initial move, retest, then confirmation</option></select></label><label>Spot candle timeframe<select id="setting-pa_timeframe_minutes"><option value="1">1 minute</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="15">15 minutes</option></select></label><label>Round-number reversals<select id="setting-round_sweep_enabled"><option value="false">Off</option><option value="true">Opening level or pre-09:45 sweep within 10 points of 100s</option></select></label></div><p class="help">Activation: use the lowest low and highest high of the 09:15, 09:16 and 09:17 one-minute spot candles as fixed opening-range levels. Bullish bias requires a later low strictly below the opening low; bearish bias requires a later high strictly above the opening high. A wick counts, a touch does not. No sweep is needed when yesterday is green and today's 09:15 open is above yesterday's high, or yesterday is red and today's open is below yesterday's low. Pattern scanning begins after the completed sweep candle (or opening candle for a gap exemption), no earlier than the configured entry time; earlier patterns do not count. The opening range always uses one-minute candles regardless of the pattern timeframe. Bullish: two consecutive greens OR a green close above the preceding red candle's high establishes the initial move. The anchor is the first green's low for the two-green rule, or the breakout green's low. With pattern version 2, non-gap setups normally require a second sweep of the updated day low and a later green close above the latest red high. For a non-round opening extreme, the 09:45 IST single-sweep rule applies only if that direction had no earlier reversal. Both the reversal close and Nifty entry price must be strictly below the opening low for longs or above the opening high for shorts. An earlier virtual reversal still requires a strict second spot sweep and a separate confirmation. Favourable gap setups retain the anchor-low retest. Bearish mirrors this using the updated full-day high (or anchor high for a favourable gap) and a later red close below the latest green low. Saved version 1 runs retain their original anchor retest. A breakout takes precedence when both initial rules match. Dojis are neither red nor green. Entry orders are permitted one second after the confirming candle closes (for example, 09:37:01), before square-off. Live submission and fills can occur later due to data and broker latency; hedges must fill before shorts. Backtests use minute-open prices plus slippage as a proxy, not second-level fills. No signal means no trade.</p><label>Strategy<select id="setting-strategy"><option value="iron_condor">Iron condor - four legs</option><option value="credit_spread">Directional credit spread - bull put / bear call</option></select></label><p class="help">Directional credit spread: yesterday green selects a bull put spread (buy lower put, sell higher put); yesterday red selects a bear call spread (buy higher call, sell lower call). Doji skips. Uses only the bias-side distance or delta and the configured hedge width.</p><label>Strike selection method<select id="setting-selection_mode"><option value="points">Point distances</option><option value="delta">Delta targets</option></select></label><div class="field-grid three" id="settings-selection"></div><h3>Delta selection</h3><p class="help">Bullish: short put targets the bias-side absolute delta; short call targets the opposite-side delta. Bearish reverses them. Hedges retain the configured point width. Live and paper sessions use Dhan chain Greeks. Backtests estimate delta with Black-Scholes from the previous completed minute's spot and option close, using the assumptions below and 15:30 IST expiry. Estimates can differ from Dhan's Greeks. No contract within tolerance means no trade; strikes stay fixed after selection. Delta history scans more contracts and takes longer to download.</p><label>Known support / resistance filter<select id="setting-structure_filter"><option value="false">Disabled (baseline)</option><option value="true">Require shorts beyond completed session extremes</option></select></label><p class="help">Delta mode only. Uses every completed Nifty minute from 09:15 to selection. Short calls must be strictly above the known session high plus buffer; short puts below the known session low minus buffer. The same filter applies to an added spread. No suitable delta or insufficient credit means no entry. These levels are a conservative definition of structure, not a prediction.</p><div class="field-grid three" id="settings-delta"></div></article><article class="panel"><h2>Risk &amp; execution</h2><div class="field-grid three" id="settings-risk"></div></article><article class="panel"><h2>Backtest &amp; paper fill costs</h2><p class="help">These are estimates. Turnover bps apply to every buy and sell; they do not reproduce every Indian exchange tax or broker fee.</p><div class="field-grid three" id="settings-costs"></div></article><div class="save-bar"><p id="settings-status">Settings are editable; returns are not guaranteed.</p><button class="primary" type="submit">Save strategy settings</button></div></form></section>
+    <section id="view-connection" class="view" hidden><div class="page-title"><div><p class="eyebrow">BROKER CONNECTION</p><h1>Connect Dhan.</h1><p>Credentials stay on this computer and are never returned to the browser.</p></div></div><div class="two-col"><form id="credentials-form" class="panel"><h2>Dhan API credentials</h2><label>Client ID<input id="client-id" required inputmode="numeric" autocomplete="off"></label><label>Access token<input id="access-token" type="password" required autocomplete="off"></label><button class="primary" type="submit">Save connection</button><p class="help">Saved encrypted in the local data folder. Keep that folder and its encryption key private. Saving credentials does not place orders.</p></form><article class="panel"><h2>Before a live session</h2><ul class="plain-list"><li>Ensure your Dhan token and Data API subscription are valid.</li><li>Configure the broker’s required static IP and trading permissions.</li><li>Keep sufficient margin available for hedge-first execution.</li><li>Keep the server running until every strategy leg is flat.</li></ul><p class="help">This application runs on localhost, with one executor process. It does not automatically close positions when the server is stopped.</p><button class="secondary refresh-market">Test market connection</button></article></div></section>
+  </main><footer>Nifty Condor Workbench <span>IST · Intraday · Paper &amp; live execution</span></footer></div>
+</div><div id="toast" role="status" hidden></div>
+</body></html>

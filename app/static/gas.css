@@ -1,0 +1,67 @@
+.sweep-view{font-variant-numeric:tabular-nums;min-width:0}
+.main-shell:has(#view-bitcoin:not([hidden])) #connection-badge{display:none}
+#btc-rules{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px;margin:14px 0;background:#f5f8fb;padding:14px;border-radius:9px}
+#btc-rules label{display:flex;align-items:center;gap:8px;margin:0;font-size:13px}
+#btc-rules input{width:17px;height:17px;accent-color:#08776f}
+#btc-rules select{width:auto;min-width:105px}
+#btc-dates:not([hidden]){justify-content:flex-start;margin-bottom:16px}
+#btc-ticker{font-size:13px;font-weight:600}
+#view-bitcoin .gas-levels td{white-space:nowrap}
+.main-shell:has(.sweep-view:not([hidden])) .header-right label:has(#engine-choice){display:none}
+.sweep-view .panel{margin-bottom:18px}
+.sweep-view .page-title{margin-bottom:18px;flex-wrap:wrap;gap:12px}
+.sweep-view .sg-switch{flex-wrap:wrap}
+.sweep-view h1,.sweep-view h2{margin:0}
+.sweep-view summary{cursor:pointer;font-weight:650}
+.sweep-view .help{line-height:1.55;margin:10px 0}
+.sweep-view .gas-row,.gas-dates:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.gas-dates:not([hidden]){align-items:flex-end}
+.gas-status,.gas-ohlc,.gas-caption{font-size:13px;color:#52667c}
+.gas-status.error,.sweep-view .short{color:#ae3648}
+.sweep-view .long,.gas-stage{color:#08776f}
+.gas-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;border:1px solid #dfe6ed;border-radius:10px;overflow:hidden;background:#dfe6ed;margin:18px 0}
+.gas-stats div{padding:16px;background:#f7fafc}
+.gas-stats small{display:block;font-size:12px;color:#65788d;margin-bottom:6px}
+.gas-stats b{font-size:20px}
+.gas-frame{background:#fff;min-width:0}
+.gas-frame.expanded{position:fixed;inset:0;z-index:9999;padding:16px;display:flex;flex-direction:column;overflow:auto}
+body:has(.gas-frame.expanded){overflow:hidden}
+.gas-frame.expanded .gas-chart{flex:1 1 0;min-height:225px}
+.gas-frame.expanded .gas-grip{display:none}
+.gas-tools,.gas-jumps,.gas-legend{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.gas-tools button,.gas-jumps button{min-height:34px;color:#304861;background:#fff;border:1px solid #d5e0ea;border-radius:7px;padding:6px 11px;font:600 13px system-ui}
+.gas-tools button:hover,.gas-jumps button:hover{background:#edf7f7;border-color:#78b5b1}
+.gas-tools button:disabled{opacity:.45}
+.gas-tools .gas-plus,.gas-tools .gas-minus{font-size:20px;line-height:18px;width:35px;padding:0}
+.gas-jumps:not(:empty){margin-bottom:10px}
+.gas-jumps button{display:inline-flex;align-items:center;gap:7px;min-height:30px;font-size:12px;border-radius:16px}
+.gas-jumps button:before{content:"";background:var(--event);width:8px;height:8px;border-radius:50%}
+.gas-jumps button[aria-pressed=true]{border-color:var(--event);color:var(--event);box-shadow:inset 0 0 0 .5px var(--event)}
+.gas-legend{margin:15px 0 12px;gap:4px 16px;font-size:13px}
+.gas-reference:not([hidden]){display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;margin:0 0 12px;font-size:12px;color:#486482}
+.gas-window:before{display:inline-block;content:"";width:12px;height:12px;vertical-align:-2px;background:#eef5fc;border:1px solid #a3bad4;border-radius:3px;margin-right:6px}
+.gas-compare{background:#fff8e9;color:#88500b;border:1px solid #eac589;border-radius:6px;padding:6px 10px;font:600 12px system-ui}
+.gas-compare:hover{background:#ffedc7}
+.gas-ohlc{white-space:pre-wrap;line-height:1.6}
+.gas-chart{height:clamp(380px,56vh,660px);min-width:0;position:relative;isolation:isolate}
+.gas-grip{height:20px;cursor:ns-resize;touch-action:none;display:grid;place-items:center}
+.gas-grip:before{content:"";width:60px;height:5px;background:#ccd7e2;border-radius:8px}
+.gas-grip:hover:before,.gas-grip:focus-visible:before{background:#08776f}
+.gas-credit,.gas-credit a{color:#65788d;font-size:11px}
+.sweep-view .gas-caption{margin:2px 0;font-size:12px}
+.gas-locate{border:0;padding:4px;background:none;color:#076d67;font-weight:650;white-space:nowrap}
+.gas-locate:hover{text-decoration:underline}
+@media(max-width:640px){
+ .gas-tools button,.gas-jumps button{padding:5px 8px;font-size:12px}
+ .gas-frame.expanded{padding:10px}
+ .gas-ohlc{font-size:12px;white-space:normal}
+}
+@media(max-height:530px){
+ .gas-frame.expanded .gas-caption,.gas-frame.expanded .gas-credit{display:none}
+ .gas-frame.expanded .gas-legend{margin:4px 0}
+}
+.sweep-view .table-wrap{max-height:335px;margin-top:14px}
+.gas-results tr.selected{background:#ecf8f6}
+.gas-results button{color:#076d67;background:none;border:0;padding:4px;font-weight:650;text-decoration:underline;white-space:nowrap}
+.gas-results button:hover{color:#154775}
+@media(max-width:760px){.gas-stats{grid-template-columns:repeat(2,1fr)}.gas-stats div{padding:10px}.gas-stats b{font-size:17px}.sweep-view .panel{padding:14px}.gas-dates label{max-width:100%}}
